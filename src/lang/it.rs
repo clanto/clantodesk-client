@@ -837,6 +837,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("shortcut-key-not-supported", "'{}' non può essere usato come scorciatoia."),
         ("On", "ON"),
         ("Off", "OFF"),
+        ("api_server_connection_tip", ""),
+        ("api_server_empty_tip", ""),
         ("Enable privacy mode on this device?", "Vuoi attivare la modalità privacy su questo dispositivo?"),
         ("Turn on", "Attiva"),
         ("Not now", "Non ora"),
