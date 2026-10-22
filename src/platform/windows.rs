@@ -97,6 +97,7 @@ use windows_service::{
 use winreg::{enums::*, RegKey};
 
 mod acl;
+pub(crate) mod installer_files;
 mod installer_handoff;
 mod installer_shell;
 mod msi_registry;
@@ -106,10 +107,10 @@ pub use acl::{
     set_path_permission_for_portable_service_shmem_file,
     validate_path_for_portable_service_shmem_dir,
 };
-use installer_handoff::run_cmds;
+use installer_handoff::{run_cmds, InstallCommands};
 use installer_shell::{
-    embedded_shortcut_commands, embedded_tray_shortcut_commands, escape_nested_cmd_ampersands,
-    shortcut_bytes, validate_install_value,
+    escape_nested_cmd_ampersands, shortcut_bytes, staged_shortcut_commands,
+    staged_tray_shortcut_commands, validate_install_value,
 };
 
 pub const FLUTTER_RUNNER_WIN32_WINDOW_CLASS: &'static str = "FLUTTER_RUNNER_WIN32_WINDOW"; // main window, install window
@@ -1733,18 +1734,16 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     // Do not stage privileged shortcut artifacts in the user-writable `%TEMP%`.
     let tmp_path = "%RUSTDESK_OUTPUT_DIR%".to_owned();
     let shortcut = shortcut_name();
-    let mk_shortcut_commands = embedded_shortcut_commands(
+    let (mk_shortcut_commands, mk_shortcut_file) = staged_shortcut_commands(
         shortcut_bytes(&exe, None, shortcut_icon_location.as_deref())?,
         &format!("{shortcut}.lnk"),
-        "mk_shortcut",
-    );
-    let uninstall_shortcut_commands = embedded_shortcut_commands(
+    )?;
+    let (uninstall_shortcut_commands, uninstall_shortcut_file) = staged_shortcut_commands(
         shortcut_bytes(&exe, Some("--uninstall"), Some("msiexec.exe"))?,
         &format!("Uninstall {shortcut}.lnk"),
-        "uninstall_shortcut",
-    );
-    let tray_shortcut_commands =
-        embedded_tray_shortcut_commands(&shortcut, &exe, shortcut_icon_location.as_deref())?;
+    )?;
+    let (tray_shortcut_commands, tray_shortcut_file) =
+        staged_tray_shortcut_commands(&shortcut, &exe, shortcut_icon_location.as_deref())?;
     let mut reg_value_desktop_shortcuts = "0".to_owned();
     let mut reg_value_start_menu_shortcuts = "0".to_owned();
     let mut reg_value_printer = "0".to_owned();
@@ -1814,6 +1813,17 @@ copy /Y \"{tmp_path}\\{shortcut} Tray.lnk\" \"{STARTUP_DIR}\\\"
         "".to_owned()
     };
 
+    let after_install = get_after_install(
+        &exe,
+        Some(reg_value_start_menu_shortcuts),
+        Some(reg_value_desktop_shortcuts),
+        Some(reg_value_printer),
+    );
+    let after_install = native_after_install_commands(
+        format!("{after_install}\r\n{install_remote_printer}"),
+        &exe,
+        true,
+    )?;
     // Remember to check if `update_me` need to be changed if changing the `cmds`.
     // No need to merge the existing dup code, because the code in these two functions are too critical.
     // New code should be written in a common function.
@@ -1845,25 +1855,25 @@ copy /Y \"{tmp_path}\\Uninstall {shortcut}.lnk\" \"{path}\\\"
 {dels}
 {import_config}
 {after_install}
-{install_remote_printer}
 {sleep}
     ",
         display_icon = shortcut_icon_location.as_deref().unwrap_or(exe.as_str()),
         nested_exe = escape_nested_cmd_ampersands(&exe),
         version = crate::VERSION.replace("-", "."),
         build_date = crate::BUILD_DATE,
-        after_install = get_after_install(
-            &exe,
-            Some(reg_value_start_menu_shortcuts),
-            Some(reg_value_desktop_shortcuts),
-            Some(reg_value_printer)
-        ),
         sleep = if debug { "timeout 300" } else { "" },
         dels = if debug { "" } else { &dels },
         copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
         import_config = get_import_config(&exe),
     );
-    run_cmds(cmds, debug, "install")?;
+    run_cmds(
+        InstallCommands {
+            script: cmds,
+            files: vec![mk_shortcut_file, uninstall_shortcut_file, tray_shortcut_file],
+        },
+        debug,
+        "install",
+    )?;
     run_after_run_cmds(silent);
     Ok(())
 }
@@ -1871,29 +1881,30 @@ copy /Y \"{tmp_path}\\Uninstall {shortcut}.lnk\" \"{path}\\\"
 pub fn run_after_install() -> ResultType<()> {
     let (_, _, _, exe) = get_install_info();
     run_cmds(
-        get_after_install(&exe, None, None, None),
+        native_after_install_commands(get_after_install(&exe, None, None, None), &exe, false)?,
         true,
         "after_install",
     )
 }
 
 pub fn run_before_uninstall() -> ResultType<()> {
-    run_cmds(get_before_uninstall(true), true, "before_install")
+    run_cmds(get_before_uninstall(true)?, true, "before_install")
 }
 
-fn get_before_uninstall(kill_self: bool) -> String {
+fn get_before_uninstall(kill_self: bool) -> ResultType<String> {
     let app_name = crate::get_app_name();
+    let (_, _, _, exe) = get_install_info();
+    let remove_service = service_control_command("remove", &exe, false)?;
     let ext = app_name.to_lowercase();
     let filter = if kill_self {
         "".to_string()
     } else {
         format!(" /FI \"PID ne {}\"", get_current_pid())
     };
-    format!(
+    Ok(format!(
         "
     chcp 65001
-    sc stop {app_name}
-    sc delete {app_name}
+    {remove_service}
     taskkill /F /IM {broker_exe}
     taskkill /F /IM {app_name}.exe{filter}
     reg delete HKEY_CLASSES_ROOT\\.{ext} /f
@@ -1903,7 +1914,7 @@ fn get_before_uninstall(kill_self: bool) -> String {
     ",
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
         vcam_clsid = clanto_vcam::CLSID_STR,
-    )
+    ))
 }
 
 /// Constructs the uninstall command string for the application.
@@ -1949,7 +1960,7 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
     {shortcuts}
     {legacy_shortcuts}
     ",
-        before_uninstall=get_before_uninstall(kill_self),
+        before_uninstall=get_before_uninstall(kill_self)?,
         uninstall_amyuni_idd=get_uninstall_amyuni_idd(),
         shortcuts = remove_shortcuts_cmd(&shortcut_name()),
         legacy_shortcuts = legacy_shortcut_name()
@@ -3390,15 +3401,24 @@ pub fn try_lock_tray_single_instance() -> bool {
     }
 }
 
+/// Returns `true` on failure or cancellation so the caller keeps running.
+/// Successful removal exits this process instead of returning.
 pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     log::info!("Uninstalling service...");
     let filter = format!(" /FI \"PID ne {}\"", get_current_pid());
+    let (_, _, _, exe) = get_install_info();
+    let remove_service = match service_control_command("remove", &exe, false) {
+        Ok(commands) => commands,
+        Err(err) => {
+            log::error!("Failed to prepare service removal: {err}");
+            return true;
+        }
+    };
     Config::set_option("stop-service".into(), "Y".into());
     let cmds = format!(
         "
     chcp 65001
-    sc stop {app_name}
-    sc delete {app_name}
+    {remove_service}
     if exist \"{STARTUP_DIR}\\{shortcut} Tray.lnk\" del /f /q \"{STARTUP_DIR}\\{shortcut} Tray.lnk\"
     taskkill /F /IM {broker_exe}
     taskkill /F /IM {app_name}.exe{filter}
@@ -3416,7 +3436,7 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     std::process::exit(0);
 }
 
-fn get_install_service_commands(path: &str, exe: &str) -> ResultType<String> {
+fn get_install_service_commands(path: &str, exe: &str) -> ResultType<InstallCommands> {
     let app_name = crate::get_app_name();
     for value in [path, exe] {
         validate_install_value(value)?;
@@ -3432,10 +3452,10 @@ fn get_install_service_commands(path: &str, exe: &str) -> ResultType<String> {
         validate_install_value(icon)?;
     }
     let shortcut = shortcut_name();
-    let tray_shortcut_commands =
-        embedded_tray_shortcut_commands(&shortcut, exe, shortcut_icon_location.as_deref())?;
+    let (tray_shortcut_commands, tray_shortcut_file) =
+        staged_tray_shortcut_commands(&shortcut, exe, shortcut_icon_location.as_deref())?;
     let filter = format!(" /FI \"PID ne {}\"", get_current_pid());
-    Ok(format!(
+    let script = format!(
         "
 chcp 65001
 taskkill /F /IM {app_name}.exe{filter}
@@ -3445,8 +3465,12 @@ copy /Y \"%RUSTDESK_OUTPUT_DIR%\\{shortcut} Tray.lnk\" \"{STARTUP_DIR}\\\"
 {create_service}
     ",
         import_config = get_import_config(exe),
-        create_service = get_create_service(exe),
-    ))
+        create_service = service_control_command("create-service-with-rollback", exe, false)?,
+    );
+    Ok(InstallCommands {
+        script,
+        files: vec![tray_shortcut_file],
+    })
 }
 
 pub fn install_service() -> bool {
@@ -4048,7 +4072,86 @@ pub fn update_me_msi(msi: &str, quiet: bool) -> ResultType<()> {
     Ok(())
 }
 
+fn native_after_install_commands(
+    commands: String,
+    exe: &str,
+    installed_now: bool,
+) -> ResultType<String> {
+    let service = get_create_service(exe);
+    if service.is_empty() {
+        return Ok(commands);
+    }
+    let native_service = service_control_command("create-service", exe, installed_now)?;
+    if native_service == service {
+        return Ok(commands);
+    }
+    // Complete independent setup before service-start errors can exit the BAT.
+    Ok(format!(
+        "{}\r\n{native_service}",
+        commands.replacen(&service, "", 1)
+    ))
+}
+
+#[cfg(not(feature = "flutter"))]
+pub fn handle_service_control() -> Option<std::process::ExitCode> {
+    if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new("--service-control")) {
+        return None;
+    }
+    extern "C" {
+        fn run_service_control() -> u32;
+    }
+    let error = unsafe { run_service_control() };
+    Some(if error == ERROR_SUCCESS {
+        std::process::ExitCode::SUCCESS
+    } else {
+        eprintln!(
+            "RustDesk service control failed: {}",
+            std::io::Error::from_raw_os_error(error as i32)
+        );
+        std::process::ExitCode::FAILURE
+    })
+}
+
+fn service_control_command(operation: &str, exe: &str, installed_now: bool) -> ResultType<String> {
+    let app_name = crate::get_app_name();
+    let is_create = matches!(operation, "create-service" | "create-service-with-rollback");
+    let legacy = match operation {
+        "create-service" | "create-service-with-rollback" => get_create_service(exe),
+        "remove" => format!("sc stop {app_name}\r\nsc delete {app_name}"),
+        _ => bail!("Unsupported service operation: {operation}"),
+    };
+    if legacy.is_empty() || (is_create && Config::get_option("stop-service") == "Y") {
+        return Ok(legacy);
+    }
+    // A fresh installation has just copied this runner. Otherwise only use the
+    // new command when the caller is the installed executable; other versions
+    // may not recognize it.
+    if !installed_now {
+        let current = std::env::current_exe()?;
+        let current = current
+            .to_str()
+            .ok_or_else(|| anyhow!("Current executable path is not valid Unicode"))?;
+        if !current.eq_ignore_ascii_case(exe) {
+            log::debug!("Keeping legacy service commands for a different installed executable");
+            return Ok(legacy);
+        }
+    }
+    validate_install_value(exe)?;
+    let executable_argument = if is_create {
+        format!(" \"{exe}\"")
+    } else {
+        String::new()
+    };
+    Ok(format!(
+        "start \"\" /b /wait \"{exe}\" --service-control {operation} \"{app_name}\"{executable_argument}\r\n\
+         if not \"%errorlevel%\"==\"0\" exit /b %errorlevel%"
+    ))
+}
+
 fn get_import_config(exe: &str) -> String {
+    // --import-config does not register a service dispatcher, so SCM can report
+    // a start failure even when import runs. Preserve this legacy contract for
+    // older installed executables.
     if config::is_outgoing_only() {
         return "".to_string();
     }

@@ -11,6 +11,7 @@
 #include "win32_desktop.h"
 #include "flutter_window.h"
 #include "utils.h"
+#include "service_control.h"
 
 typedef char** (*FUNC_RUSTDESK_CORE_MAIN)(int*);
 typedef void (*FUNC_RUSTDESK_FREE_ARGS)( char**, int);
@@ -27,6 +28,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Clanto: binari non firmati da Clanto, nessun avvio (clanto_integrity.cpp).
   if (!ClantoIntegrityOk()) {
     return EXIT_FAILURE;
+  }
+  if (auto result = service_control::HandleCommand(command_line)) {
+    return static_cast<int>(*result);
   }
   HINSTANCE hInstance = LoadLibraryA("librustdesk.dll");
   if (!hInstance)
