@@ -1,5 +1,6 @@
 import UIKit
 import Flutter
+import AVFoundation
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -31,6 +32,12 @@ import Flutter
     NotificationCenter.default.addObserver(
       forName: UserDefaults.didChangeNotification, object: nil, queue: .main
     ) { [weak self] _ in self?.applyClantoManagedConfig() }
+    do {
+      // Mix remote audio with other apps while still respecting silent mode.
+      try AVAudioSession.sharedInstance().setCategory(.ambient)
+    } catch {
+      NSLog("Failed to configure audio mixing: %@", error.localizedDescription)
+    }
     dummyMethodToEnforceBundling();
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
