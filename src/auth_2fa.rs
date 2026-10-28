@@ -137,7 +137,10 @@ pub fn verify2fa(code: String) -> bool {
                 }
                 #[cfg(any(target_os = "android", target_os = "ios"))]
                 if let Ok(v) = info.into_string() {
-                    Config::set_option("2fa".to_owned(), v);
+                    if let Err(error) = crate::ui_interface::set_auth_option("2fa".to_owned(), v) {
+                        hbb_common::log::error!("2FA configuration update rejected: {error}");
+                        return false;
+                    }
                     return res;
                 }
             }
