@@ -1008,6 +1008,21 @@ pub fn on_cm_report(conn_id: i32, kind: &str, value: &str) {
     crate::clanto::audit_sink::emit(kind, &value);
 }
 
+/// Android SAF: the document is written through its descriptor, not a `.download` file, and
+/// Android has no engine, so it is unscannable: `block` refuses it, `warn` delivers it.
+#[cfg(target_os = "android")]
+pub async fn finish_unscannable_document(job: &mut TransferJob) -> ResultType<()> {
+    if scan_mode_for(job_owner(job)) == ScanMode::Block {
+        if let Err(error) = job.cancel_document().await {
+            log::warn!("Failed to discard a blocked document transfer: {error}");
+        }
+        return Err(anyhow!(BLOCKED_SCAN_MESSAGE));
+    }
+    job.finish_document().await?;
+    job.modify_time();
+    Ok(())
+}
+
 pub async fn finish_completed_download(
     job: &mut TransferJob,
     next_file_num: Option<i32>,
