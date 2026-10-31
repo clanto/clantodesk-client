@@ -11,6 +11,26 @@ import AVFoundation
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Clanto: configurazione gestita da MDM, all'avvio e a ogni modifica.
+    applyClantoManagedConfig()
+    NotificationCenter.default.addObserver(
+      forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in self?.applyClantoManagedConfig() }
+    do {
+      // Mix remote audio with other apps while still respecting silent mode.
+      try AVAudioSession.sharedInstance().setCategory(.ambient)
+    } catch {
+      NSLog("Failed to configure audio mixing: %@", error.localizedDescription)
+    }
+    dummyMethodToEnforceBundling();
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  // With the UIScene life cycle, the FlutterViewController only exists once the scene
+  // connects, and FlutterAppDelegate reaches its engine through `window`. A launch URL
+  // also arrives with the scene instead of in launchOptions, so forward it to plugins here.
+  func sceneWillConnect(window: UIWindow?, launchURL: URL?) {
+    self.window = window
     GeneratedPluginRegistrant.register(with: self)
     if let controller = window?.rootViewController as? FlutterViewController {
       let exporter = ClantoFileExporter(presenter: controller)
@@ -27,19 +47,11 @@ import AVFoundation
       // Clanto: fotocamera come webcam del tecnico (forwarding.dart).
       ClantoCamera.register(messenger: controller.binaryMessenger)
     }
-    // Clanto: configurazione gestita da MDM, all'avvio e a ogni modifica.
-    applyClantoManagedConfig()
-    NotificationCenter.default.addObserver(
-      forName: UserDefaults.didChangeNotification, object: nil, queue: .main
-    ) { [weak self] _ in self?.applyClantoManagedConfig() }
-    do {
-      // Mix remote audio with other apps while still respecting silent mode.
-      try AVAudioSession.sharedInstance().setCategory(.ambient)
-    } catch {
-      NSLog("Failed to configure audio mixing: %@", error.localizedDescription)
+    var launchOptions: [UIApplication.LaunchOptionsKey: Any] = [:]
+    if let launchURL = launchURL {
+      launchOptions[.url] = launchURL
     }
-    dummyMethodToEnforceBundling();
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    _ = super.application(UIApplication.shared, didFinishLaunchingWithOptions: launchOptions)
   }
     
   /// Managed app configuration (src/clanto/managed_config.rs): solo testi,
