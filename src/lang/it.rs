@@ -847,6 +847,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Please select Android → media.", "Seleziona Android → media."),
         ("Trust duration (days)", "Durata attendibilità (giorni)"),
         ("Renew trust", "Rinnova attendibilità"),
+        ("install-directory-not-empty-tip", ""),
         ("Enable privacy mode on this device?", "Vuoi attivare la modalità privacy su questo dispositivo?"),
         ("Turn on", "Attiva"),
         ("Not now", "Non ora"),
