@@ -848,6 +848,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Renew trust", ""),
         ("install-directory-not-empty-tip", ""),
         ("Request approval", ""),
+        ("Forever", ""),
         ("Enable privacy mode on this device?", ""),
         ("Turn on", ""),
         ("Not now", ""),
