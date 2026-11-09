@@ -64,6 +64,11 @@ $FILES = [
     'android_host_armv7' => "clantodesk-{$LATEST_TAG}-host-armv7-signed.apk"
 ];
 
+// Build dei partner (`?repo=<repo>`): release in github.com/clantodesk/<repo>,
+// solo Windows e macOS, file con il nome del repo al posto di "clantodesk".
+$PARTNER_REPO_RE = '/^[a-z0-9][a-z0-9-]{0,62}$/';
+$PARTNER_DL_KEYS = ['win_x64_exe', 'win_x64_msi', 'win_arm_exe', 'win_arm_msi', 'mac_x64', 'mac_arm'];
+
 // --- PROXY DI DOWNLOAD ---
 // I binari escono da questo dominio, non da GitHub: i Secure Web Gateway
 // aziendali e scolastici bloccano il download di eseguibili da github.com e da
@@ -141,7 +146,9 @@ function dl_fetch_to_cache($url, $path) {
     return $ok;
 }
 
-function dl_serve_local($path, $name, $tag, $mode, $accel) {
+// $rel è la cartella del file relativa alla cache: il tag, oppure
+// partners/<repo>/<tag> per le build dei partner.
+function dl_serve_local($path, $name, $rel, $mode, $accel) {
     clearstatcache(true, $path);
     $size = filesize($path);
 
@@ -154,7 +161,8 @@ function dl_serve_local($path, $name, $tag, $mode, $accel) {
     // Con xsendfile o accel il webserver gestisce da solo Range, ETag e sendfile.
     if ($mode === 'xsendfile') { header('X-Sendfile: ' . $path); return; }
     if ($mode === 'accel') {
-        header('X-Accel-Redirect: ' . rtrim($accel, '/') . '/' . rawurlencode($tag)
+        header('X-Accel-Redirect: ' . rtrim($accel, '/') . '/'
+               . implode('/', array_map('rawurlencode', explode('/', $rel)))
                . '/' . rawurlencode($name));
         return;
     }
@@ -271,10 +279,65 @@ function dl_handle($key, $files, $base, $tag, $cacheDir, $mode, $accel) {
     }
 }
 
+// Controlla che il file esista su GitHub prima di creare cartelle in cache, così
+// un nome di repo inesistente non lascia directory vuote. Richiesta del primo byte
+// invece di HEAD: l'URL firmato a cui GitHub reindirizza vale solo per GET.
+function dl_remote_exists($url) {
+    if (!function_exists('curl_init')) return true;
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RANGE          => '0-0',
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS      => 5,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_TIMEOUT        => 30,
+        CURLOPT_USERAGENT      => 'ClantoDesk-DownloadProxy',
+        CURLOPT_WRITEFUNCTION  => function ($ch2, $data) { return strlen($data); },
+    ]);
+    $ok = curl_exec($ch) !== false
+          && in_array((int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE), [200, 206], true);
+    curl_close($ch);
+    return $ok;
+}
+
+function dl_handle_partner($key, $repo, $keys, $files, $tag, $cacheDir, $mode, $accel) {
+    if (!is_string($key) || !in_array($key, $keys, true) || !isset($files[$key])) {
+        dl_fail(404, 'File non disponibile.');
+        return;
+    }
+    // "clantodesk-1.5.0-x86_64.exe" -> "<repo>-1.5.0-x86_64.exe"
+    $name = $repo . substr(basename($files[$key]), strlen('clantodesk'));
+    $tag  = basename($tag);
+    $rel  = "partners/{$repo}/{$tag}";
+    $path = rtrim($cacheDir, '/') . '/' . $rel . '/' . $name;
+    $url  = "https://github.com/clantodesk/{$repo}/releases/download/{$tag}/{$name}";
+
+    clearstatcache(true, $path);
+    if (is_file($path) && filesize($path) > 0) {
+        dl_serve_local($path, $name, $rel, $mode, $accel);
+    } elseif (!dl_remote_exists($url)) {
+        dl_fail(404, 'File non disponibile.');
+    } elseif (dl_fetch_to_cache($url, $path)) {
+        dl_serve_local($path, $name, $rel, $mode, $accel);
+    } else {
+        dl_stream_passthrough($url, $name);
+    }
+}
+
 if (isset($_GET['dl'])) {
     @set_time_limit(0);
     @ini_set('zlib.output_compression', '0');
     while (ob_get_level() > 0) { ob_end_clean(); }
+    $partner_repo = $_GET['repo'] ?? '';
+    if ($partner_repo !== '') {
+        if (!is_string($partner_repo) || !preg_match($PARTNER_REPO_RE, $partner_repo)) {
+            dl_fail(400, 'Repo non valido.');
+            exit;
+        }
+        dl_handle_partner($_GET['dl'], $partner_repo, $PARTNER_DL_KEYS, $FILES, $LATEST_TAG,
+                          $DL_CACHE_DIR, $DL_SERVE_MODE, $DL_ACCEL_LOCATION);
+        exit;
+    }
     dl_handle($_GET['dl'], $FILES, $DOWNLOAD_BASE, $LATEST_TAG,
               $DL_CACHE_DIR, $DL_SERVE_MODE, $DL_ACCEL_LOCATION);
     exit;
@@ -294,7 +357,7 @@ if ($is_api) {
     $api_repo_url = $REPO_URL;
     $partner_repo = $_GET['repo'] ?? '';
     if ($partner_repo !== '') {
-        if (!is_string($partner_repo) || !preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $partner_repo)) {
+        if (!is_string($partner_repo) || !preg_match($PARTNER_REPO_RE, $partner_repo)) {
             http_response_code(400);
             echo json_encode(['error' => 'invalid repo']);
             exit;
