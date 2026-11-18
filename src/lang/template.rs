@@ -849,6 +849,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("install-directory-not-empty-tip", ""),
         ("Request approval", ""),
         ("Forever", ""),
+        ("username-login-disabled-oidc-unavailable", ""),
         ("Enable privacy mode on this device?", ""),
         ("Turn on", ""),
         ("Not now", ""),

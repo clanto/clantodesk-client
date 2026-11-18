@@ -850,6 +850,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("install-directory-not-empty-tip", "La cartella selezionata non è vuota. L'installazione potrebbe eliminare i dati esistenti. Valuta la possibilità di scegliere una cartella diversa."),
         ("Request approval", "Richiedi approvazione"),
         ("Forever", "Per sempre"),
+        ("username-login-disabled-oidc-unavailable", ""),
         ("Enable privacy mode on this device?", "Vuoi attivare la modalità privacy su questo dispositivo?"),
         ("Turn on", "Attiva"),
         ("Not now", "Non ora"),
