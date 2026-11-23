@@ -30,6 +30,16 @@ macro_rules! my_println{
 /// If it returns [`Some`], then the process will continue, and flutter gui will be started.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn core_main() -> Option<Vec<String>> {
+    // Before global_init: with drm its is_x11() can read Config (allow-drm-capture), and Config
+    // loads from a path named after the custom client's app name. global_init's first two steps
+    // run first, for the custom client: its signature check uses libsodium, and the probe child
+    // must not get past its dispatch. global_init repeats both.
+    #[cfg(all(target_os = "linux", feature = "drm"))]
+    {
+        crate::common::init_sodium();
+        crate::platform::linux::dispatch_wayland_display_probe();
+        crate::load_custom_client();
+    }
     if !crate::common::global_init() {
         return None;
     }
@@ -44,6 +54,7 @@ pub fn core_main() -> Option<Vec<String>> {
     {
         return None;
     }
+    #[cfg(not(all(target_os = "linux", feature = "drm")))]
     crate::load_custom_client();
     // Dopo load_custom_client: anche quello puo' fornire rendezvous server e chiave.
     if !crate::clanto::config::ensure_own_server_configured() {
@@ -581,7 +592,11 @@ pub fn core_main() -> Option<Vec<String>> {
                     let options = crate::ipc::get_options();
                     println!("{}", options.get(&args[1]).unwrap_or(&"".to_owned()));
                 } else if args.len() == 3 {
+                    #[cfg(all(target_os = "linux", feature = "drm"))]
+                    let drm_capture_was_on = crate::platform::linux::drm_capture_enabled();
                     crate::ipc::set_option(&args[1], &args[2]);
+                    #[cfg(all(target_os = "linux", feature = "drm"))]
+                    crate::ipc::sync_drm_capture_to_service_blocking(drm_capture_was_on);
                 }
             } else {
                 println!("Installation and administrative privileges required!");

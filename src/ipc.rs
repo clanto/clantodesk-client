@@ -1173,6 +1173,8 @@ async fn handle(data: Data, stream: &mut Connection) {
                 allow_err!(stream.send(&Data::Options(Some(v))).await);
             }
             Some(mut value) => {
+                #[cfg(all(target_os = "linux", feature = "drm"))]
+                let drm_capture_was_on = crate::platform::linux::drm_capture_enabled();
                 if !crate::clanto::settings_lock::user_write_allowed_now() {
                     log::trace!("{}", crate::clanto::settings_lock::MANAGED_SETTINGS_MESSAGE);
                 } else {
@@ -1191,6 +1193,12 @@ async fn handle(data: Data, stream: &mut Connection) {
                                 .send(&Data::SecurityConfigError(error.to_string()))
                                 .await
                         );
+                        // Also after a rejected update: the options can be applied by then.
+                        #[cfg(all(target_os = "linux", feature = "drm"))]
+                        if crate::is_server() {
+                            crate::platform::linux::sync_drm_capture_to_service(drm_capture_was_on)
+                                .await;
+                        }
                         return;
                     }
                     if retention_changed {
@@ -1198,6 +1206,12 @@ async fn handle(data: Data, stream: &mut Connection) {
                     }
                 }
                 allow_err!(stream.send(&Data::Options(None)).await);
+                // Not from a UI that hosts this IPC itself: its copy of the config can be older
+                // than the service's, and the sync sends all of it.
+                #[cfg(all(target_os = "linux", feature = "drm"))]
+                if crate::is_server() {
+                    crate::platform::linux::sync_drm_capture_to_service(drm_capture_was_on).await;
+                }
             }
         },
         Data::NatType(_) => {
@@ -2189,6 +2203,14 @@ pub async fn set_options(mut value: HashMap<String, String>) -> ResultType<()> {
         crate::clanto::session_log::retention_changed();
     }
     Ok(())
+}
+
+/// For the CLI, a process that just loaded the config. With no `--server` up to apply the change,
+/// as right after an install, nothing else tells the service.
+#[cfg(all(target_os = "linux", feature = "drm"))]
+#[tokio::main(flavor = "current_thread")]
+pub async fn sync_drm_capture_to_service_blocking(was_on: bool) {
+    crate::platform::linux::sync_drm_capture_to_service(was_on).await
 }
 
 #[inline]
