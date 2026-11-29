@@ -2537,6 +2537,23 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   }
 }
 
+bool shouldShowKeyboardModeSetting() {
+  if (isWeb) return true;
+  final supportedInputSources = bind.mainSupportedInputSource();
+  if (supportedInputSources.isEmpty) return false;
+  try {
+    final sources = jsonDecode(supportedInputSources);
+    return sources is List &&
+        sources.any((source) =>
+            source is List &&
+            source.isNotEmpty &&
+            source.first != 'Input source 2');
+  } on FormatException catch (e) {
+    debugPrint('Failed to decode supported input sources: $e');
+    return false;
+  }
+}
+
 class _Display extends StatefulWidget {
   const _Display({Key? key}) : super(key: key);
 
@@ -2554,6 +2571,7 @@ class _DisplayState extends State<_Display> {
       imageQuality(context),
       codec(context),
       if (isDesktop) trackpadSpeed(context),
+      if (shouldShowKeyboardModeSetting()) keyboardMode(),
       if (!isWeb) privacyModeImpl(context),
       other(context),
     ]).marginOnly(bottom: _kListViewBottomMargin);
@@ -2685,6 +2703,26 @@ class _DisplayState extends State<_Display> {
           onDebouncer: onDebouncer,
         ),
       ),
+    ]);
+  }
+
+  Widget keyboardMode() {
+    return _Card(title: 'Keyboard mode', children: [
+      ComboBox(
+        keys: [kKeyMapMode, kKeyTranslateMode, kKeyLegacyMode],
+        values: [
+          translate('Map mode'),
+          translate('Translate mode'),
+          translate('Legacy mode'),
+        ],
+        initialKey: bind.mainGetUserDefaultOption(key: kOptionKeyboardMode),
+        enabled: !isOptionFixed(kOptionKeyboardMode),
+        onChanged: (mode) async {
+          await bind.mainSetUserDefaultOption(
+              key: kOptionKeyboardMode, value: mode);
+          if (mounted) setState(() {});
+        },
+      ).marginOnly(left: _kContentHMargin),
     ]);
   }
 
