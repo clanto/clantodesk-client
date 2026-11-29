@@ -24,7 +24,7 @@ flutter --version | grep -q "Flutter 3\.44\." || {
 bash .github/patches/apply_flutter_3.44_source_patches.sh
 
 # Populate the pub cache with the 3.44 dependency resolution.
-(cd flutter && flutter pub get)
+(cd flutter && flutter pub get --enforce-lockfile)
 
 # Mirror the fonts this engine version requests into flutter/web/fonts.
 python3 flutter/web/fonts/sync_fonts.py
