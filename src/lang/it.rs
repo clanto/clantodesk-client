@@ -855,6 +855,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("wayland-drm-tip", "Per l'accesso non presidiato in Wayland, prova 'Cattura schermo DRM', o se non funziona usa X11."),
         ("login-wayland-drm-tip", "Per accedere alla schermata di accesso Wayland, prova 'Cattura schermo DRM' o passa a X11."),
         ("Keyboard mode", ""),
+        ("Enable Unicode input", ""),
+        ("unicode-input-tip", ""),
         ("Enable privacy mode on this device?", "Vuoi attivare la modalità privacy su questo dispositivo?"),
         ("Turn on", "Attiva"),
         ("Not now", "Non ora"),
