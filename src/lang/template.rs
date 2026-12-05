@@ -856,6 +856,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Keyboard mode", ""),
         ("Enable Unicode input", ""),
         ("unicode-input-tip", ""),
+        ("Remote terminal access requires an active desktop session", ""),
         ("Enable privacy mode on this device?", ""),
         ("Turn on", ""),
         ("Not now", ""),
