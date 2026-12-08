@@ -600,14 +600,16 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
           child: Text(translate('Transfer file')),
           onPressed: () => connectWithToken(isFileTransfer: true)),
     );
-    if (bind.mainGetBuildinOption(key: kOptionHideToolbarTerminal) != 'Y') {
+    if (bind.mainGetBuildinOption(key: kOptionHideToolbarTerminal) != 'Y' &&
+        !isTerminalMenuHidden()) {
       v.add(
         TTextMenu(
             child: Text('${translate('Terminal')} (beta)'),
             onPressed: () => connectWithToken(isTerminal: true)),
       );
     }
-    if (bind.mainGetBuildinOption(key: kOptionHideToolbarTcpTunneling) != 'Y') {
+    if (bind.mainGetBuildinOption(key: kOptionHideToolbarTcpTunneling) != 'Y' &&
+        !isTcpTunnelingMenuHidden()) {
       v.add(
         TTextMenu(
             child: Text(translate('TCP tunneling')),

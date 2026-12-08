@@ -578,17 +578,21 @@ abstract class BasePeerCard extends StatelessWidget {
     final List<MenuEntryBase<String>> menuItems = [
       _connectAction(context),
       _transferFileAction(context),
-      _terminalAction(context),
+      if (!isTerminalMenuHidden()) _terminalAction(context),
     ];
 
-    if (peer.platform == kPeerPlatformWindows) {
+    if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden()) {
       menuItems.add(_terminalRunAsAdminAction(context));
     }
 
-    if (isDesktop && peer.platform != kPeerPlatformAndroid) {
+    if (isDesktop &&
+        peer.platform != kPeerPlatformAndroid &&
+        !isTcpTunnelingMenuHidden()) {
       menuItems.add(_tcpTunnelingAction(context));
     }
-    if (isWindows && peer.platform == kPeerPlatformWindows) {
+    if (isWindows &&
+        peer.platform == kPeerPlatformWindows &&
+        !isTcpTunnelingMenuHidden()) {
       menuItems.add(_rdpAction(context, peer.id));
     }
     menuItems.add(MenuEntryDivider<String>());
@@ -664,13 +668,16 @@ abstract class BasePeerCard extends StatelessWidget {
       entries: [
         action('Connect'),
         action('Transfer file', isFileTransfer: true),
-        action('View camera', isViewCamera: true),
-        action('Terminal', isTerminal: true),
-        if (peer.platform == kPeerPlatformWindows)
+        if (!isTerminalMenuHidden()) action('Terminal', isTerminal: true),
+        if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden())
           action('Terminal (Run as administrator)', isTerminalRunAsAdmin: true),
-        if (isDesktop && peer.platform != kPeerPlatformAndroid)
+        if (isDesktop &&
+            peer.platform != kPeerPlatformAndroid &&
+            !isTcpTunnelingMenuHidden())
           action('TCP tunneling', isTcpTunneling: true),
-        if (isWindows && peer.platform == kPeerPlatformWindows)
+        if (isWindows &&
+            peer.platform == kPeerPlatformWindows &&
+            !isTcpTunnelingMenuHidden())
           action('RDP', isRDP: true),
       ],
     );
