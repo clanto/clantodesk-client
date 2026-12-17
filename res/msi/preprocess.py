@@ -47,6 +47,12 @@ def display_name(args):
     return args.display_name or args.app_name
 
 
+def shortcut_name(args):
+    """Nome dei collegamenti e della cartella in Start: il brand del partner, se c'e'."""
+    # Windows toglie i punti finali dai nomi delle cartelle.
+    return (args.shortcut_name or display_name(args)).rstrip(".")
+
+
 def make_parser():
     parser = argparse.ArgumentParser(description="Msi preprocess script.")
     parser.add_argument(
@@ -88,6 +94,13 @@ def make_parser():
         "Se vuoto usa --app-name. Tenuto separato perche' --app-name deve corrispondere "
         "al nome dell'eseguibile e da esso deriva l'UpgradeCode: cambiarlo romperebbe "
         "l'aggiornamento delle installazioni esistenti.",
+    )
+    parser.add_argument(
+        "--shortcut-name",
+        type=str,
+        default="",
+        help="Nome dei collegamenti (Start, desktop, esecuzione automatica) e dei testi "
+        "dell'installer. Se vuoto usa --display-name. Non tocca exe, servizio e registro.",
     )
     parser.add_argument(
         "-v", "--version", type=str, default="", help="The app version."
@@ -174,6 +187,7 @@ def gen_pre_vars(args, dist_dir):
             f'{indent}<?define Manufacturer="{args.manufacturer}" ?>\n',
             f'{indent}<?define Product="{display_name(args)}" ?>\n',
             f'{indent}<?define Description="{display_name(args)} Installer" ?>\n',
+            f'{indent}<?define ShortcutName="{shortcut_name(args)}" ?>\n',
             f'{indent}<?define ProductLower="{args.app_name.lower()}" ?>\n',
             f'{indent}<?define RegKeyRoot=".$(var.ProductLower)" ?>\n',
             f'{indent}<?define RegKeyInstall="$(var.RegKeyRoot)\\Install" ?>\n',
@@ -490,4 +504,4 @@ if __name__ == "__main__":
     if not gen_custom_dialog_bitmaps():
         sys.exit(-1)
 
-    replace_app_name_in_langs(args.app_name)
+    replace_app_name_in_langs(shortcut_name(args))

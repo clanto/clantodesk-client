@@ -651,7 +651,9 @@ jobs:
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
           pushd ./res/msi
-          python preprocess.py --arp -d ../../clantodesk --app-name clantodesk --display-name ClantoDesk --manufacturer "Clanto Services srls"
+          # Collegamenti e testi dell'installer con il nome del brand (CLANTO_BRAND_NAME da apply-brand.py).
+          $shortcutName = if ($env:CLANTO_BRAND_NAME) { $env:CLANTO_BRAND_NAME } else { 'ClantoDesk' }
+          python preprocess.py --arp -d ../../clantodesk --app-name clantodesk --display-name ClantoDesk --shortcut-name $shortcutName --manufacturer "Clanto Services srls"
           nuget restore msi.sln
           $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
           msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10

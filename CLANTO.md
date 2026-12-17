@@ -1260,6 +1260,11 @@ Contents in lettura e scrittura sui repo partner.
   asset (`<file-prefix>-<versione>-...`). Nei testi tradotti `lang.rs` sostituisce «ClantoDesk»
   con il nome e «Clanto» con l'azienda, tranne i nomi di sistema («ClantoDesk Camera»,
   «ClantoDesk Input») e il firmatario in `clanto_tampered_error`.
+- **Collegamenti Windows:** desktop, cartella e voci in Start, «<nome> Tray» in esecuzione
+  automatica e «Uninstall <nome>» hanno il nome del brand: `shortcut_name()` in
+  `src/platform/windows.rs` (EXE) e `--shortcut-name` di `res/msi/preprocess.py` (MSI, anche
+  testi dell'installer). La disinstallazione toglie anche quelli con il nome `APP_NAME`;
+  l'aggiornamento EXE (`update_me`) li rinomina, l'upgrade MSI li ricrea.
 - **Cosa resta ClantoDesk:** `APP_NAME` e quindi servizio, cartelle, IPC, `clantodesk.exe`,
   `ClantoDesk.app`, bundle id, voce in «App installate», editore della firma, privacy,
   copyright. Una build partner e ClantoDesk sullo stesso PC si sostituiscono a vicenda.

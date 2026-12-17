@@ -1449,16 +1449,60 @@ pub fn check_update_broker_process() -> ResultType<()> {
     Ok(())
 }
 
+/// Nome dei collegamenti (Start, desktop, esecuzione automatica): quello del brand
+/// (CLANTO.md, «Build per i partner»). Exe, servizio e registro restano `APP_NAME`.
+/// Windows toglie i punti finali dai nomi delle cartelle.
+fn shortcut_name() -> String {
+    crate::clanto::brand::NAME.trim_end_matches('.').to_owned()
+}
+
+/// Nome dei collegamenti creati prima del brand (`APP_NAME`), se diverso.
+fn legacy_shortcut_name() -> Option<String> {
+    let app_name = crate::get_app_name();
+    (!app_name.eq_ignore_ascii_case(&shortcut_name())).then_some(app_name)
+}
+
+const START_MENU_PROGRAMS: &str = "%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs";
+const STARTUP_DIR: &str = "%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup";
+
+/// Rimuove i collegamenti con il nome `name` (desktop, Start, esecuzione automatica).
+fn remove_shortcuts_cmd(name: &str) -> String {
+    format!(
+        "
+    if exist \"{START_MENU_PROGRAMS}\\{name}\" rd /s /q \"{START_MENU_PROGRAMS}\\{name}\"
+    if exist \"%PUBLIC%\\Desktop\\{name}.lnk\" del /f /q \"%PUBLIC%\\Desktop\\{name}.lnk\"
+    if exist \"{STARTUP_DIR}\\{name} Tray.lnk\" del /f /q \"{STARTUP_DIR}\\{name} Tray.lnk\"
+    "
+    )
+}
+
+/// Aggiornamento EXE: rinomina i collegamenti creati con `APP_NAME` dalle build precedenti.
+/// L'MSI non serve: l'upgrade reinstalla i collegamenti con il nome nuovo.
+fn rename_legacy_shortcuts_cmd(path: &str) -> String {
+    let Some(old) = legacy_shortcut_name() else {
+        return String::new();
+    };
+    let new = shortcut_name();
+    format!(
+        "
+if exist \"%PUBLIC%\\Desktop\\{old}.lnk\" move /Y \"%PUBLIC%\\Desktop\\{old}.lnk\" \"%PUBLIC%\\Desktop\\{new}.lnk\"
+if exist \"{STARTUP_DIR}\\{old} Tray.lnk\" move /Y \"{STARTUP_DIR}\\{old} Tray.lnk\" \"{STARTUP_DIR}\\{new} Tray.lnk\"
+if exist \"{path}\\Uninstall {old}.lnk\" move /Y \"{path}\\Uninstall {old}.lnk\" \"{path}\\Uninstall {new}.lnk\"
+if exist \"{START_MENU_PROGRAMS}\\{old}\" if not exist \"{START_MENU_PROGRAMS}\\{new}\" md \"{START_MENU_PROGRAMS}\\{new}\"
+if exist \"{START_MENU_PROGRAMS}\\{old}\\{old}.lnk\" move /Y \"{START_MENU_PROGRAMS}\\{old}\\{old}.lnk\" \"{START_MENU_PROGRAMS}\\{new}\\{new}.lnk\"
+if exist \"{START_MENU_PROGRAMS}\\{old}\\Uninstall {old}.lnk\" move /Y \"{START_MENU_PROGRAMS}\\{old}\\Uninstall {old}.lnk\" \"{START_MENU_PROGRAMS}\\{new}\\Uninstall {new}.lnk\"
+if exist \"{START_MENU_PROGRAMS}\\{old}\" rd /s /q \"{START_MENU_PROGRAMS}\\{old}\"
+"
+    )
+}
+
 fn get_install_info_with_subkey(subkey: String) -> (String, String, String, String) {
     let mut path = get_reg_of(&subkey, "InstallLocation");
     if path.is_empty() {
         path = get_default_install_path();
     }
     path = path.trim_end_matches('\\').to_owned();
-    let start_menu = format!(
-        "%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs\\{}",
-        crate::get_app_name()
-    );
+    let start_menu = format!("{START_MENU_PROGRAMS}\\{}", shortcut_name());
     let exe = format!("{}\\{}.exe", path, crate::get_app_name());
     (subkey, path, start_menu, exe)
 }
@@ -1640,36 +1684,33 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     // The elevated runner expands this to `%~f0.dir`, beside its protected copy.
     // Do not stage privileged shortcut artifacts in the user-writable `%TEMP%`.
     let tmp_path = "%RUSTDESK_OUTPUT_DIR%".to_owned();
+    let shortcut = shortcut_name();
     let mk_shortcut_commands = embedded_shortcut_commands(
         shortcut_bytes(&exe, None, shortcut_icon_location.as_deref())?,
-        &format!("{app_name}.lnk"),
+        &format!("{shortcut}.lnk"),
         "mk_shortcut",
     );
     let uninstall_shortcut_commands = embedded_shortcut_commands(
         shortcut_bytes(&exe, Some("--uninstall"), Some("msiexec.exe"))?,
-        &format!("Uninstall {app_name}.lnk"),
+        &format!("Uninstall {shortcut}.lnk"),
         "uninstall_shortcut",
     );
     let tray_shortcut_commands =
-        embedded_tray_shortcut_commands(&app_name, &exe, shortcut_icon_location.as_deref())?;
+        embedded_tray_shortcut_commands(&shortcut, &exe, shortcut_icon_location.as_deref())?;
     let mut reg_value_desktop_shortcuts = "0".to_owned();
     let mut reg_value_start_menu_shortcuts = "0".to_owned();
     let mut reg_value_printer = "0".to_owned();
     let mut shortcuts = Default::default();
     if options.contains("desktopicon") {
-        shortcuts = format!(
-            "copy /Y \"{}\\{}.lnk\" \"%PUBLIC%\\Desktop\\\"",
-            tmp_path,
-            crate::get_app_name()
-        );
+        shortcuts = format!("copy /Y \"{tmp_path}\\{shortcut}.lnk\" \"%PUBLIC%\\Desktop\\\"");
         reg_value_desktop_shortcuts = "1".to_owned();
     }
     if options.contains("startmenu") {
         shortcuts = format!(
             "{shortcuts}
 md \"{start_menu}\"
-copy /Y \"{tmp_path}\\{app_name}.lnk\" \"{start_menu}\\\"
-copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{start_menu}\\\"
+copy /Y \"{tmp_path}\\{shortcut}.lnk\" \"{start_menu}\\\"
+copy /Y \"{tmp_path}\\Uninstall {shortcut}.lnk\" \"{start_menu}\\\"
      "
         );
         reg_value_start_menu_shortcuts = "1".to_owned();
@@ -1692,9 +1733,9 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{start_menu}\\\"
     // Note: without if exist, the bat may exit in advance on some Windows7 https://github.com/rustdesk/rustdesk/issues/895
     let dels = format!(
         "
-if exist \"{tmp_path}\\{app_name}.lnk\" del /f /q \"{tmp_path}\\{app_name}.lnk\"
-if exist \"{tmp_path}\\Uninstall {app_name}.lnk\" del /f /q \"{tmp_path}\\Uninstall {app_name}.lnk\"
-if exist \"{tmp_path}\\{app_name} Tray.lnk\" del /f /q \"{tmp_path}\\{app_name} Tray.lnk\"
+if exist \"{tmp_path}\\{shortcut}.lnk\" del /f /q \"{tmp_path}\\{shortcut}.lnk\"
+if exist \"{tmp_path}\\Uninstall {shortcut}.lnk\" del /f /q \"{tmp_path}\\Uninstall {shortcut}.lnk\"
+if exist \"{tmp_path}\\{shortcut} Tray.lnk\" del /f /q \"{tmp_path}\\{shortcut} Tray.lnk\"
         "
     );
     let src_exe = cur_exe.clone();
@@ -1711,7 +1752,7 @@ if exist \"{tmp_path}\\{app_name} Tray.lnk\" del /f /q \"{tmp_path}\\{app_name} 
     } else {
         format!("
 {tray_shortcut_commands}
-copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\\"
+copy /Y \"{tmp_path}\\{shortcut} Tray.lnk\" \"{STARTUP_DIR}\\\"
 ")
     };
 
@@ -1752,7 +1793,7 @@ reg add {subkey} /f /v WindowsInstaller /t REG_DWORD /d 0
 {uninstall_shortcut_commands}
 {tray_shortcuts}
 {shortcuts}
-copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
+copy /Y \"{tmp_path}\\Uninstall {shortcut}.lnk\" \"{path}\\\"
 {dels}
 {import_config}
 {after_install}
@@ -1830,7 +1871,7 @@ fn get_before_uninstall(kill_self: bool) -> String {
 /// is included in the generated uninstall script. If `uninstall_printer` is `false`, the printer
 /// related command is omitted from the script.
 fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String> {
-    let (subkey, path, start_menu, _) = get_install_info();
+    let (subkey, path, _, _) = get_install_info();
     let installer_state = get_windows_installer_state(&subkey)?;
     if let Some(product_code) = get_msi_product_code(&subkey, installer_state)? {
         return Ok(build_msi_uninstall_command(&product_code));
@@ -1857,13 +1898,15 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
     reg delete {subkey} /f
     {uninstall_amyuni_idd}
     if exist \"{path}\" rd /s /q \"{path}\"
-    if exist \"{start_menu}\" rd /s /q \"{start_menu}\"
-    if exist \"%PUBLIC%\\Desktop\\{app_name}.lnk\" del /f /q \"%PUBLIC%\\Desktop\\{app_name}.lnk\"
-    if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
+    {shortcuts}
+    {legacy_shortcuts}
     ",
         before_uninstall=get_before_uninstall(kill_self),
         uninstall_amyuni_idd=get_uninstall_amyuni_idd(),
-        app_name = crate::get_app_name(),
+        shortcuts = remove_shortcuts_cmd(&shortcut_name()),
+        legacy_shortcuts = legacy_shortcut_name()
+            .map(|name| remove_shortcuts_cmd(&name))
+            .unwrap_or_default(),
     ))
 }
 
@@ -3308,11 +3351,12 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     chcp 65001
     sc stop {app_name}
     sc delete {app_name}
-    if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
+    if exist \"{STARTUP_DIR}\\{shortcut} Tray.lnk\" del /f /q \"{STARTUP_DIR}\\{shortcut} Tray.lnk\"
     taskkill /F /IM {broker_exe}
     taskkill /F /IM {app_name}.exe{filter}
     ",
         app_name = crate::get_app_name(),
+        shortcut = shortcut_name(),
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
     );
     if let Err(err) = run_cmds(cmds, false, "uninstall") {
@@ -3339,15 +3383,16 @@ fn get_install_service_commands(path: &str, exe: &str) -> ResultType<String> {
     if let Some(icon) = shortcut_icon_location.as_deref() {
         validate_install_value(icon)?;
     }
+    let shortcut = shortcut_name();
     let tray_shortcut_commands =
-        embedded_tray_shortcut_commands(&app_name, exe, shortcut_icon_location.as_deref())?;
+        embedded_tray_shortcut_commands(&shortcut, exe, shortcut_icon_location.as_deref())?;
     let filter = format!(" /FI \"PID ne {}\"", get_current_pid());
     Ok(format!(
         "
 chcp 65001
 taskkill /F /IM {app_name}.exe{filter}
 {tray_shortcut_commands}
-copy /Y \"%RUSTDESK_OUTPUT_DIR%\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\\"
+copy /Y \"%RUSTDESK_OUTPUT_DIR%\\{shortcut} Tray.lnk\" \"{STARTUP_DIR}\\\"
 {import_config}
 {create_service}
     ",
@@ -3572,6 +3617,7 @@ taskkill /F /IM {app_name}.exe{filter}
 {reg_cmd}
 {copy_exe}
 {rename_exe}
+{rename_shortcuts}
 {remove_meta_toml}
 {restore_service_cmd}
 {uninstall_printer_cmd}
@@ -3581,6 +3627,11 @@ taskkill /F /IM {app_name}.exe{filter}
         app_name = app_name,
         copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
         rename_exe = rename_exe_cmd(&src_exe, &path)?,
+        rename_shortcuts = if is_msi.unwrap_or(true) {
+            String::new()
+        } else {
+            rename_legacy_shortcuts_cmd(&path)
+        },
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
         sleep = if debug { "timeout 300" } else { "" },
     );
@@ -3961,8 +4012,8 @@ fn get_create_service(exe: &str) -> String {
     let stop = Config::get_option("stop-service") == "Y";
     if stop {
         format!("
-if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
-", app_name = crate::get_app_name())
+if exist \"{STARTUP_DIR}\\{shortcut} Tray.lnk\" del /f /q \"{STARTUP_DIR}\\{shortcut} Tray.lnk\"
+", shortcut = shortcut_name())
     } else {
         let exe = escape_nested_cmd_ampersands(exe);
         format!("

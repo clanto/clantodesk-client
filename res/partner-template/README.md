@@ -9,7 +9,7 @@ pubblica qui la release.
 
 | Campo | Regola | Dove compare |
 |---|---|---|
-| `name` | 2-40 caratteri: lettere e cifre ASCII, spazio, `.`, `-` | titolo e barra in alto, testi al posto di «ClantoDesk», tray, Task Manager, barra dei menu macOS |
+| `name` | 2-40 caratteri: lettere e cifre ASCII, spazio, `.`, `-` | titolo e barra in alto, testi al posto di «ClantoDesk», tray, Task Manager, barra dei menu macOS, collegamenti Windows su desktop e Start |
 | `company` | 2-60 caratteri, senza virgolette | testi al posto di «Clanto» (es. «server Acme») |
 | `file-prefix` | minuscole, cifre e `-`, inizia con una lettera | nomi dei file della release: `acmedesk-1.5.1-x86_64.exe` |
 | `support-url` | `https://` | link «Assistenza» nelle informazioni e guide di aiuto |

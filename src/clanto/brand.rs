@@ -16,7 +16,7 @@ const fn or(value: Option<&'static str>, default: &'static str) -> &'static str 
 }
 
 pub const BRANDED: bool = matches!(option_env!("CLANTO_BRAND_NAME"), Some(v) if !v.is_empty());
-/// Nome visualizzato.
+/// Nome visualizzato, anche dei collegamenti Windows (`platform::windows::shortcut_name`).
 pub const NAME: &str = or(option_env!("CLANTO_BRAND_NAME"), "ClantoDesk");
 /// Azienda che compare al posto di «Clanto» nei testi.
 pub const COMPANY: &str = or(option_env!("CLANTO_BRAND_COMPANY"), "Clanto");
