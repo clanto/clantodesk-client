@@ -1268,7 +1268,22 @@ jobs:
 
       - name: Install build runtime
         run: |
-          brew install llvm create-dmg
+          if [[ "${{ matrix.job.arch }}" == "x86_64" ]]; then
+            # Homebrew non ha più bottle per macOS Intel (Tier 3, settembre 2026): `brew install llvm`
+            # compila LLVM e 11 dipendenze dai sorgenti (40+ minuti, fallisce sui download da
+            # ftp.gnu.org). LLVM di brew è keg-only e serve solo come libclang per bindgen:
+            # usiamo quella di Xcode. create-dmg è uno script (bottle `all`).
+            export HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_AUTO_UPDATE=1
+            brew install create-dmg
+            libclang_dir="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+            if [[ ! -f "$libclang_dir/libclang.dylib" ]]; then
+              echo "::error::libclang.dylib assente in $libclang_dir"
+              exit 1
+            fi
+            echo "LIBCLANG_PATH=$libclang_dir" >> "$GITHUB_ENV"
+          else
+            brew install llvm create-dmg
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
