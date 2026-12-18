@@ -391,13 +391,14 @@ jobs:
           flutter-version: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_WINDOWS_ARM_VERSION || env.FLUTTER_VERSION }}
           architecture: x64
 
-      - name: Add flutter to PATH
-        # subosito/flutter-action imposta FLUTTER_ROOT ma a volte il suo GITHUB_PATH non arriva
-        # ai passi successivi («flutter» non riconosciuto): lo aggiungiamo in modo esplicito.
+      - name: Check flutter SDK
+        # setup.sh di subosito/flutter-action non ha `set -e` e usa curl senza `-f`: se il
+        # download o l'unzip dell'SDK falliscono scrive comunque FLUTTER_ROOT e PATH, e l'errore
+        # compare solo dopo come «flutter non riconosciuto». Qui si ferma subito con la causa.
         run: |
           $bin = Join-Path $env:FLUTTER_ROOT 'bin'
           if (-not (Test-Path (Join-Path $bin 'flutter.bat'))) {
-            Write-Output "::error::flutter.bat non trovato in $bin"
+            Write-Output "::error::SDK Flutter non installato in $bin (download o estrazione falliti in Install flutter): rilanciare il job"
             exit 1
           }
           Add-Content -Path $env:GITHUB_PATH -Value $bin -Encoding utf8
