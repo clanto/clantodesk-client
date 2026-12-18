@@ -394,12 +394,45 @@ jobs:
       - name: Check flutter SDK
         # setup.sh di subosito/flutter-action non ha `set -e` e usa curl senza `-f`: se il
         # download o l'unzip dell'SDK falliscono scrive comunque FLUTTER_ROOT e PATH, e l'errore
-        # compare solo dopo come «flutter non riconosciuto». Qui si ferma subito con la causa.
+        # compare solo dopo come «flutter non riconosciuto». Se manca, qui lo installiamo noi
+        # dallo stesso manifest, con verifica SHA256 e errori bloccanti.
+        env:
+          FLUTTER_SDK_VERSION: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_WINDOWS_ARM_VERSION || env.FLUTTER_VERSION }}
         run: |
-          $bin = Join-Path $env:FLUTTER_ROOT 'bin'
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $root = $env:FLUTTER_ROOT
+          $bin = Join-Path $root 'bin'
           if (-not (Test-Path (Join-Path $bin 'flutter.bat'))) {
-            Write-Output "::error::SDK Flutter non installato in $bin (download o estrazione falliti in Install flutter): rilanciare il job"
-            exit 1
+            Write-Output "::warning::SDK Flutter assente in $root dopo Install flutter: installazione diretta"
+            $base = 'https://storage.googleapis.com/flutter_infra_release/releases'
+            $manifest = Invoke-RestMethod "$base/releases_windows.json"
+            $release = $manifest.releases | Where-Object {
+              $_.channel -eq 'stable' -and $_.version.TrimStart('v') -eq $env:FLUTTER_SDK_VERSION -and
+              (-not $_.dart_sdk_arch -or $_.dart_sdk_arch -eq 'x64')
+            } | Select-Object -First 1
+            if (-not $release) {
+              Write-Output "::error::Flutter $env:FLUTTER_SDK_VERSION stable x64 assente dal manifest"
+              exit 1
+            }
+            $zip = Join-Path $env:RUNNER_TEMP 'flutter-sdk.zip'
+            Invoke-WebRequest -Uri "$base/$($release.archive)" -OutFile $zip
+            $sum = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
+            if ($sum -ne $release.sha256) {
+              Write-Output "::error::$($release.archive): atteso $($release.sha256), ottenuto $sum"
+              exit 1
+            }
+            $extract = Join-Path $env:RUNNER_TEMP 'flutter-sdk'
+            Remove-Item -Recurse -Force $extract, $root -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force $extract | Out-Null
+            tar -xf $zip -C $extract
+            if ($LASTEXITCODE -ne 0) { Write-Output "::error::estrazione di $zip fallita"; exit 1 }
+            Move-Item (Join-Path $extract 'flutter') $root
+            Remove-Item -Force $zip
+            if (-not (Test-Path (Join-Path $bin 'flutter.bat'))) {
+              Write-Output "::error::flutter.bat assente in $bin anche dopo l'installazione diretta"
+              exit 1
+            }
           }
           Add-Content -Path $env:GITHUB_PATH -Value $bin -Encoding utf8
 
