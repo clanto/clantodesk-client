@@ -392,10 +392,11 @@ jobs:
           architecture: x64
 
       - name: Check flutter SDK
-        # setup.sh di subosito/flutter-action non ha `set -e` e usa curl senza `-f`: se il
-        # download o l'unzip dell'SDK falliscono scrive comunque FLUTTER_ROOT e PATH, e l'errore
-        # compare solo dopo come «flutter non riconosciuto». Se manca, qui lo installiamo noi
-        # dallo stesso manifest, con verifica SHA256 e errori bloccanti.
+        # Dalle immagini windows-2022 20261213 e windows-11-arm 20261207 `unzip` non c'è più:
+        # setup.sh di subosito/flutter-action scarica lo zip, fallisce l'estrazione
+        # («unzip: command not found») ma, senza `set -e`, scrive comunque FLUTTER_ROOT e PATH.
+        # Se l'SDK manca lo installiamo dallo stesso manifest con verifica SHA256 e `tar`
+        # (bsdtar di Windows), con errori bloccanti.
         env:
           FLUTTER_SDK_VERSION: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_WINDOWS_ARM_VERSION || env.FLUTTER_VERSION }}
         run: |
