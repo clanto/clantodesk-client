@@ -2892,7 +2892,8 @@ impl<T: InvokeUiSession> Remote<T> {
             return;
         };
 
-        let is_stopping_allowed = clip.is_beginning_message();
+        let is_stopping_allowed = clip.is_beginning_message()
+            || crate::clanto::outgoing::is_file_data_request(&clip);
         let file_transfer_enabled = self.handler.is_file_clipboard_required();
         let stop = is_stopping_allowed && !file_transfer_enabled;
         log::debug!(

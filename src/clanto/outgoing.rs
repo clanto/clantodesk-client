@@ -20,6 +20,18 @@ fn allowed_value(value: &str) -> bool {
     value != "N"
 }
 
+/// Richiesta dell'host di leggere i file negli appunti del controller. Upstream
+/// ferma solo i messaggi iniziali quando il copia/incolla file è spento: queste
+/// richieste vanno fermate anche loro, altrimenti un host le serve lo stesso.
+#[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
+pub fn is_file_data_request(clip: &clipboard::ClipboardFile) -> bool {
+    matches!(
+        clip,
+        clipboard::ClipboardFile::FormatDataRequest { .. }
+            | clipboard::ClipboardFile::FileContentsRequest { .. }
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::allowed_value;
@@ -29,5 +41,30 @@ mod tests {
         assert!(allowed_value(""));
         assert!(allowed_value("Y"));
         assert!(!allowed_value("N"));
+    }
+
+    #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
+    #[test]
+    fn host_requests_for_controller_files_are_recognized() {
+        use clipboard::ClipboardFile;
+        assert!(super::is_file_data_request(&ClipboardFile::FormatDataRequest {
+            requested_format_id: 1
+        }));
+        assert!(super::is_file_data_request(&ClipboardFile::FileContentsRequest {
+            stream_id: 0,
+            list_index: 0,
+            dw_flags: 0,
+            n_position_low: 0,
+            n_position_high: 0,
+            cb_requested: 0,
+            have_clip_data_id: false,
+            clip_data_id: 0,
+        }));
+        assert!(!super::is_file_data_request(&ClipboardFile::MonitorReady));
+        assert!(!super::is_file_data_request(&ClipboardFile::FileContentsResponse {
+            msg_flags: 0,
+            stream_id: 0,
+            requested_data: vec![],
+        }));
     }
 }
