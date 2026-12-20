@@ -3086,6 +3086,22 @@ impl Connection<'_> {
         self.clanto_grant_password_ok = false;
         match session_grant::evaluate(&lr.clanto_grant) {
             Decision::Unmanaged => true,
+            Decision::Grant(info)
+                if !session_grant::controller_proved(
+                    &info,
+                    &self.hash.challenge,
+                    &lr.my_id,
+                    &lr.clanto_device_key,
+                    &lr.clanto_device_sig,
+                ) =>
+            {
+                log::warn!("#{} session grant refused: controller key not proved", self.inner.id());
+                session_grant::ack(&info.session_id, false, "controller_mismatch", &info.nonce);
+                let text = session_grant::translated(session_grant::MSG_GRANT_INVALID);
+                self.send_login_error(&text).await;
+                self.remember_close_reason(&text);
+                false
+            }
             Decision::Grant(info) => {
                 log::info!(
                     "#{} session grant {} accepted for {}",

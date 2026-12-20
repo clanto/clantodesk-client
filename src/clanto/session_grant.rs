@@ -84,6 +84,9 @@ pub struct GrantInfo {
     pub max_duration_s: u64,
     pub needs: Requirements,
     pub expires_at: i64,
+    /// Chiave Ed25519 del controller a cui il server ha rilasciato il grant;
+    /// vuota se il grant non è legato a un dispositivo.
+    pub controller_key: Vec<u8>,
 }
 
 impl GrantInfo {
@@ -136,6 +139,8 @@ struct GrantPayload {
     requires: Vec<String>,
     constraints: Constraints,
     nonce: String,
+    #[serde(default)]
+    controller_key: String,
 }
 
 fn now() -> i64 {
@@ -219,6 +224,11 @@ fn check_payload(
     if p.nonce.is_empty() || p.session_id.is_empty() {
         return Err("signature_invalid");
     }
+    let controller_key = if p.controller_key.trim().is_empty() {
+        Vec::new()
+    } else {
+        super::trusted_controllers::decode_key(&p.controller_key).ok_or("signature_invalid")?
+    };
     let wants = |r: &str| p.requires.iter().any(|x| x == r);
     Ok(GrantInfo {
         session_id: p.session_id.clone(),
@@ -228,12 +238,32 @@ fn check_payload(
         permissions: p.constraints.permissions.clone(),
         max_duration_s: p.constraints.max_duration_s,
         expires_at: p.constraints.expires_at,
+        controller_key,
         needs: Requirements {
             account: true,
             password: local.password || wants("password"),
             confirm: local.confirm || wants("confirm") || wants("consent"),
         },
     })
+}
+
+/// Host: un grant legato a un controller vale solo se il login è firmato con la
+/// sua chiave, su questo host e su questa connessione.
+pub fn controller_proved(
+    grant: &GrantInfo,
+    challenge: &str,
+    controller_id: &str,
+    key: &[u8],
+    signature: &[u8],
+) -> bool {
+    grant.controller_key.is_empty()
+        || super::trusted_controllers::verify_pinned_login(
+            challenge,
+            controller_id,
+            &grant.controller_key,
+            key,
+            signature,
+        )
 }
 
 /// Host: decisione sul login. `grant` è il campo `clanto_grant` del login.
@@ -530,6 +560,9 @@ async fn request_session(peer_id: String) {
         "id": peer_id,
         "controller": {"device_id": controller_device_id(), "client_version": crate::VERSION},
     });
+    if let Some(key) = super::trusted_controllers::device_public_key() {
+        body["controller"]["public_key"] = json!(key);
+    }
     let ticket = super::ticket::for_peer(&peer_id);
     if !ticket.is_empty() {
         body["ticket"] = json!(ticket);
@@ -673,5 +706,19 @@ mod tests {
         assert!(is_seen_in(&mut seen, "unique-nonce", 1000));
         assert!(!mark_seen_in(&mut seen, "unique-nonce", 2000, 1000));
         assert!(mark_seen_in(&mut seen, "unique-nonce", 2000, 5000));
+    }
+
+    #[test]
+    fn grant_bound_to_a_controller_needs_its_key() {
+        let local = requirements("account_2fa");
+        let free = check_payload(&payload(&[], 0, 2000), &enrollment(), local, 1000).unwrap();
+        assert!(controller_proved(&free, "ch", "123", &[], &[]));
+        let mut bound = payload(&[], 0, 2000);
+        bound.controller_key = super::super::trusted_controllers::encode_key(&[7u8; 32]);
+        let info = check_payload(&bound, &enrollment(), local, 1000).unwrap();
+        assert!(!controller_proved(&info, "ch", "123", &[], &[]));
+        assert!(!controller_proved(&info, "ch", "123", &[8u8; 32], &[0u8; 64]));
+        bound.controller_key = "not-a-key".to_owned();
+        assert_eq!(check_payload(&bound, &enrollment(), local, 1000), Err("signature_invalid"));
     }
 }
