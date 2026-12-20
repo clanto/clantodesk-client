@@ -48,7 +48,13 @@ impl Interface for Harness {
     }
     fn handle_peer_info(&self, _pi: PeerInfo) {}
     fn set_multiple_windows_session(&self, _sessions: Vec<WindowsSession>) {}
-    async fn handle_hash(&self, _pass: &str, _hash: Hash, _peer: &mut Stream) -> bool {
+    async fn handle_hash(
+        &self,
+        _pass: &str,
+        _hash: Hash,
+        _trust: &mut crate::trusted_devices::client::Session,
+        _peer: &mut Stream,
+    ) -> bool {
         true
     }
     async fn handle_login_from_ui(
@@ -57,6 +63,7 @@ impl Interface for Harness {
         _os_password: String,
         _password: String,
         _remember: bool,
+        _trust: &mut crate::trusted_devices::client::Session,
         _peer: &mut Stream,
     ) {
     }
@@ -110,7 +117,7 @@ async fn open_session(a: &LoginArgs, conn: ConnType) -> Result<Stream, String> {
     let lc: Arc<RwLock<LoginConfigHandler>> = Default::default();
     lc.write()
         .unwrap()
-        .initialize(a.host.clone(), conn, None, false, None, None, None);
+        .initialize(a.host.clone(), conn, None, false, None, None, None, "");
     let key = Config::get_option("key");
     let ((mut stream, ..), _) = Client::start(&a.host, &key, "", conn, Harness { lc })
         .await

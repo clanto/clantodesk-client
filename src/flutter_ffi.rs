@@ -1133,7 +1133,7 @@ pub fn main_set_options(json: String) -> hbb_common::anyhow::Result<()> {
     let mut map: HashMap<String, String> = serde_json::from_str(&json).unwrap_or(HashMap::new());
     if !crate::clanto::settings_lock::user_write_allowed_now() {
         log::trace!("{}", crate::clanto::settings_lock::MANAGED_SETTINGS_MESSAGE);
-        return;
+        return Ok(());
     }
     map.remove(crate::clanto::settings_lock::OPT_LOCK_SETTINGS);
     #[cfg(target_os = "android")]

@@ -337,7 +337,7 @@ pub fn get_chatid_telegram(bot_token: &str) -> ResultType<Option<String>> {
 }
 
 #[cfg(test)]
-mod tests {
+mod telegram_tests {
     use super::{post_telegram, TelegramBot};
     use hbb_common::tokio::{self, net::TcpListener};
     use std::sync::{
