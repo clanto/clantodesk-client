@@ -2921,7 +2921,7 @@ impl LoginConfigHandler {
         conn_token: Option<String>,
         login_method: &str,
     ) {
-        let mut id = id;
+        let mut id = crate::clanto::config::drop_foreign_server(id);
         if id.contains("@") {
             let mut v = id.split("@");
             let raw_id: &str = v.next().unwrap_or_default();

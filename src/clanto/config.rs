@@ -198,6 +198,23 @@ pub fn servers_fixed_at_build() -> bool {
     servers_fixed(option_env!("RENDEZVOUS_SERVER"), option_env!("RS_PUB_KEY"))
 }
 
+/// Con i server fissati al build un ID `id@server?key=...`, anche da un link
+/// `clantodesk://`, porterebbe il controller su un rendezvous e una chiave scelti
+/// da chi ha scritto l'ID: si tiene solo l'ID.
+pub fn drop_foreign_server(id: String) -> String {
+    drop_foreign_server_if(servers_fixed_at_build(), id)
+}
+
+fn drop_foreign_server_if(fixed: bool, id: String) -> String {
+    match id.split_once('@') {
+        Some((raw_id, _)) if fixed => {
+            log::warn!("Ignoring the server in peer ID {raw_id}: servers are fixed at build");
+            raw_id.to_owned()
+        }
+        _ => id,
+    }
+}
+
 pub(crate) fn host_of(server: &str) -> String {
     let server = server.trim();
     if let Some(rest) = server.strip_prefix('[') {
@@ -292,6 +309,15 @@ mod tests {
         assert!(super::is_build_server(true, Some("a.example.com,b.example.com"), "B.example.com"));
         assert!(!super::is_build_server(true, Some("a.example.com"), "evil.example.com"));
         assert!(!super::is_build_server(false, Some("a.example.com"), "a.example.com"));
+    }
+
+    #[test]
+    fn foreign_server_in_peer_id_is_dropped_only_with_fixed_servers() {
+        let id = "123456789@evil.example.com?key=AAAA".to_owned();
+        assert_eq!(super::drop_foreign_server_if(true, id.clone()), "123456789");
+        assert_eq!(super::drop_foreign_server_if(true, "123@public".to_owned()), "123");
+        assert_eq!(super::drop_foreign_server_if(false, id.clone()), id);
+        assert_eq!(super::drop_foreign_server_if(true, "123456789".to_owned()), "123456789");
     }
     use super::{
         apply_host_defaults, apply_new_peer_defaults, servers_fixed, OPTION_HOST_WATERMARK,
