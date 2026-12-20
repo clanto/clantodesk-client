@@ -330,7 +330,7 @@ implementazione se ce n'è più di una). Se la lista è vuota il popup è solo i
 
 `apply_host_defaults()` in `src/clanto/config.rs` mette in `HOST_DEFAULTS` → `DEFAULT_SETTINGS`
 (modificabili dalle impostazioni, un valore già salvato vince; mai in `OVERWRITE_SETTINGS`). Sono
-dieci:
+undici:
 
 | Chiave | Default |
 | --- | --- |
@@ -340,6 +340,7 @@ dieci:
 | `enable-tunnel` | `N` |
 | `enable-remote-restart` | `N` |
 | `enable-terminal` | `N` |
+| `enable-camera` | `N` (View camera: il menu del controller è tolto) |
 | `clanto-require-protected-device` | `N` |
 | `clanto-posture-bypass` | vuoto |
 | `clanto-session-log-days` | `180` |

@@ -54,13 +54,14 @@ fn apply_new_peer_defaults() {
 
 /// Predefiniti lato PC controllato (chiavi di `KEYS_SETTINGS`), in
 /// `DEFAULT_SETTINGS`: un valore salvato dall'utente vince. Il timeout e' in minuti.
-const HOST_DEFAULTS: [(&str, &str); 10] = [
+const HOST_DEFAULTS: [(&str, &str); 11] = [
     (keys::OPTION_ALLOW_AUTO_DISCONNECT, "Y"),
     (keys::OPTION_AUTO_DISCONNECT_TIMEOUT, "10"),
     (keys::OPTION_ENABLE_LAN_DISCOVERY, "N"),
     (keys::OPTION_ENABLE_TUNNEL, "N"),
     (keys::OPTION_ENABLE_REMOTE_RESTART, "N"),
     (keys::OPTION_ENABLE_TERMINAL, "N"),
+    (keys::OPTION_ENABLE_CAMERA, "N"),
     (OPT_REQUIRE_PROTECTED_DEVICE, "N"),
     (OPT_POSTURE_BYPASS, ""),
     (OPT_SESSION_LOG_DAYS, "180"),
