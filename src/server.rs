@@ -339,11 +339,14 @@ async fn identity_handshake(stream: &mut Stream, secure: bool) -> ResultType<()>
                         } else if pk.asymmetric_value.is_empty() {
                             Config::set_key_confirmed(false);
                             log::info!("Force to update pk");
+                            // Clanto: the controller could not verify our identity; refuse the unencrypted fallback.
+                            bail!("Handshake failed: the peer did not complete the key exchange");
                         } else {
                             bail!("Handshake failed: invalid public sign key length from peer");
                         }
                     } else {
-                        log::error!("Handshake failed: invalid message type");
+                        // Clanto: no key exchange means no encryption; refuse instead of continuing in clear.
+                        bail!("Handshake failed: invalid message type");
                     }
                 } else {
                     bail!("Handshake failed: invalid message format");
