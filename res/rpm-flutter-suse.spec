@@ -1,5 +1,5 @@
 Name:       clantodesk
-Version:    1.5.0
+Version:    1.5.5
 Release:    0
 Summary:    RPM package
 License:    AGPL-3.0-only
