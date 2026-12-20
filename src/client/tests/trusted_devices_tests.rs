@@ -14,9 +14,10 @@ async fn existing_legacy_consent_is_preserved_across_upgrades() {
     let Some(message::Union::LoginRequest(request)) = request.union else {
         panic!("expected a login request");
     };
+    // Clanto never offers "Trust this device": no hwid even with an old consent saved.
     assert!(
-        request.hwid == crate::get_hwid(),
-        "an existing legacy consent must remain usable with old hosts"
+        request.hwid.is_empty(),
+        "the controller must not send its hwid"
     );
     verified_channel_controls_tokens(&login).await;
     corrupt_credentials_do_not_block_password_login(&login).await;
@@ -88,7 +89,8 @@ async fn verified_channel_controls_tokens(login: &LoginConfigHandler) {
     let outgoing = migration.login(request).await.unwrap();
     assert!(outgoing.login_request().trusted_device_v2_supported);
     success.trusted_device_v2_supported = true;
-    migration.response(&success).await.unwrap();
+    // A saved legacy consent is not migrated: the fork never asks to be trusted.
+    assert!(migration.response(&success).await.is_err());
     let mut no_consent = Session::new(login, true, Some(&[1; 32])).unwrap();
     assert!(no_consent.response(&success).await.is_err());
 }

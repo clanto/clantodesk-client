@@ -1,6 +1,6 @@
 use super::*;
 use hbb_common::{
-    password_security::{decrypt_str_or_original, encrypt_str_or_original},
+    password_security::{decrypt_str_or_original_scoped, encrypt_str_or_original, KeyScope},
     sodiumoxide::base64,
 };
 
@@ -71,7 +71,7 @@ pub(super) async fn devices() -> Vec<serde_json::Value> {
 
 pub(super) async fn encrypted_store_preserves_grants(token: &[u8]) {
     let stored = Config2::get_trusted_devices_v2().unwrap();
-    let (plaintext, encrypted, _) = decrypt_str_or_original(&stored, "00");
+    let (plaintext, encrypted, _) = decrypt_str_or_original_scoped(&stored, KeyScope::Machine);
     assert!(encrypted, "Host grants must be encrypted at rest");
     Config2::set_trusted_devices_v2(plaintext).unwrap();
     super::super::initialize().unwrap();
