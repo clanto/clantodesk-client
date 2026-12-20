@@ -232,6 +232,29 @@ pub fn from_rendezvous(
     }
 }
 
+/// Avatar del controller mostrato nella finestra di gestione. Un URL qualsiasi
+/// lo scaricherebbe l'host prima del login, verso un indirizzo scelto dal peer
+/// (anche nella LAN dell'host): si tengono le immagini inline e gli URL HTTPS
+/// dell'api-server configurato su questo PC.
+pub fn peer_avatar(avatar: &str) -> String {
+    peer_avatar_for(avatar, super::enrollment::configured_api().as_deref())
+}
+
+fn peer_avatar_for(avatar: &str, api: Option<&str>) -> String {
+    let avatar = avatar.trim();
+    if avatar.starts_with("data:image/") {
+        return avatar.to_owned();
+    }
+    let same_api = |api: &str| match (url::Url::parse(avatar), url::Url::parse(api)) {
+        (Ok(avatar), Ok(api)) => avatar.scheme() == "https" && avatar.origin() == api.origin(),
+        _ => false,
+    };
+    match api {
+        Some(api) if same_api(api) => avatar.to_owned(),
+        _ => String::new(),
+    }
+}
+
 pub(crate) fn host_of(server: &str) -> String {
     let server = server.trim();
     if let Some(rest) = server.strip_prefix('[') {
@@ -326,6 +349,19 @@ mod tests {
         assert!(super::is_build_server(true, Some("a.example.com,b.example.com"), "B.example.com"));
         assert!(!super::is_build_server(true, Some("a.example.com"), "evil.example.com"));
         assert!(!super::is_build_server(false, Some("a.example.com"), "a.example.com"));
+    }
+
+    #[test]
+    fn peer_avatar_keeps_inline_images_and_the_own_api_server_only() {
+        let api = Some("https://api.example.com");
+        let inline = "data:image/png;base64,AAAA";
+        assert_eq!(super::peer_avatar_for(inline, None), inline);
+        let own = "https://api.example.com/avatar/1.png";
+        assert_eq!(super::peer_avatar_for(own, api), own);
+        assert_eq!(super::peer_avatar_for("http://192.168.1.1/admin", api), "");
+        assert_eq!(super::peer_avatar_for("https://evil.example.com/a.png", api), "");
+        assert_eq!(super::peer_avatar_for("http://api.example.com/a.png", api), "");
+        assert_eq!(super::peer_avatar_for(own, None), "");
     }
 
     #[test]

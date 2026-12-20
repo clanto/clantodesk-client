@@ -2665,7 +2665,7 @@ impl Connection<'_> {
             port_forward: self.port_forward_address.clone(),
             peer_id,
             name,
-            avatar: self.lr.avatar.clone(),
+            avatar: crate::clanto::config::peer_avatar(&self.lr.avatar),
             authorized,
             keyboard: self.keyboard,
             clipboard: self.clipboard,
