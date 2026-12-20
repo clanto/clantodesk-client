@@ -607,10 +607,8 @@ mod tests {
             b"02"
         );
         assert!(stored2["unlock_pin"].as_str().unwrap().starts_with("02"));
-        assert!(stored2["trusted_devices"]
-            .as_str()
-            .unwrap()
-            .starts_with("02"));
+        // Since 1.5.5 the legacy V1 field is kept as stored until the trusted-device V2 import
+        // moves it into the grants, which are sealed with the machine key.
         assert!(id_decrypted);
         assert!(devices_decrypted);
         assert_eq!(stored_id, "service-id");
