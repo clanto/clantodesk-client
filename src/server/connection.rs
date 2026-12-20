@@ -422,6 +422,8 @@ pub struct Connection<'a> {
     /// Clanto: il profilo per ID concede la webcam (Fotocamera); senza profilo, sì.
     clanto_camera_profile: bool,
     clanto_grant: Option<crate::clanto::session_grant::GrantInfo>,
+    /// Clanto: password del grant verificata; con la conferma resta da cliccare.
+    clanto_grant_password_ok: bool,
     // Dropping the receiver cancels the pending activation.
     #[cfg(windows)]
     privacy_preparation: Option<(
@@ -685,6 +687,7 @@ impl Connection<'_> {
             clanto_forward_profile: true,
             clanto_camera_profile: true,
             clanto_grant: None,
+            clanto_grant_password_ok: false,
             #[cfg(windows)]
             privacy_preparation: None,
             control_permissions,
@@ -845,6 +848,9 @@ impl Connection<'_> {
                 }
                 Some(data) = rx_from_cm.recv() => {
                     match data {
+                        ipc::Data::Authorize if !conn.clanto_grant_click_allowed() => {
+                            log::warn!("#{} click ignored: the session grant password is not verified yet", conn.inner.id());
+                        }
                         ipc::Data::Authorize => {
                             if let Some(grant) = conn.clanto_grant.as_ref() {
                                 crate::clanto::session_grant::consent(grant, "granted");
@@ -2108,6 +2114,9 @@ impl Connection<'_> {
             return false;
         }
         self.lr.trusted_device_v2_token.clear();
+        if !self.clanto_consume_grant().await {
+            return false;
+        }
         let session_code = match crate::clanto::watermark::generate_session_code() {
             Ok(code) => code,
             Err(error) => {
@@ -3074,6 +3083,7 @@ impl Connection<'_> {
     async fn clanto_check_grant(&mut self, lr: &LoginRequest) -> bool {
         use crate::clanto::session_grant::{self, Decision};
         self.clanto_grant = None;
+        self.clanto_grant_password_ok = false;
         match session_grant::evaluate(&lr.clanto_grant) {
             Decision::Unmanaged => true,
             Decision::Grant(info) => {
@@ -3100,6 +3110,49 @@ impl Connection<'_> {
                 false
             }
         }
+    }
+
+    /// Clanto: con un grant serve il clic di chi è al PC se lo chiede il grant
+    /// o se l'host è in `approve-mode=click`.
+    fn clanto_grant_needs_click(&self, allow_logon_screen_password: bool) -> bool {
+        self.clanto_grant.as_ref().map_or(false, |g| {
+            g.needs.confirm
+                || (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
+        })
+    }
+
+    /// Clanto: grant con password e conferma. Verificata la password, la
+    /// sessione aspetta il clic invece di autorizzarsi.
+    fn clanto_grant_click_after_password(&mut self, allow_logon_screen_password: bool) -> bool {
+        if !self.clanto_grant_needs_click(allow_logon_screen_password) {
+            return false;
+        }
+        self.clanto_grant_password_ok = true;
+        self.try_start_cm(self.lr.my_id.clone(), self.lr.my_name.clone(), false);
+        true
+    }
+
+    /// Clanto: se il grant chiede la password, il clic vale solo dopo di essa.
+    fn clanto_grant_click_allowed(&self) -> bool {
+        self.clanto_grant
+            .as_ref()
+            .map_or(true, |g| !g.needs.password || self.clanto_grant_password_ok)
+    }
+
+    /// Clanto: il grant si consuma all'autorizzazione; uno già usato la rifiuta.
+    async fn clanto_consume_grant(&mut self) -> bool {
+        let Some(grant) = self.clanto_grant.as_ref() else {
+            return true;
+        };
+        if crate::clanto::session_grant::consume(grant) {
+            return true;
+        }
+        use crate::clanto::session_grant::{self, MSG_GRANT_INVALID};
+        session_grant::ack(&grant.session_id, false, "replayed", &grant.nonce);
+        let text = session_grant::translated(MSG_GRANT_INVALID);
+        self.remember_close_reason(&text);
+        self.send_login_error(&text).await;
+        false
     }
 
     /// Clanto: chi è al PC ha rifiutato prima di autorizzare.
@@ -3718,7 +3771,7 @@ impl Connection<'_> {
 
             // Clanto: con un grant valido decide la modalità di accesso del tenant.
             if let Some(needs) = self.clanto_grant.as_ref().map(|g| g.needs) {
-                if needs.confirm && !needs.password {
+                if self.clanto_grant_needs_click(allow_logon_screen_password) && !needs.password {
                     self.try_start_cm(lr.my_id, lr.my_name, false);
                     return true;
                 }
@@ -3785,6 +3838,9 @@ impl Connection<'_> {
                     self.try_start_cm(lr.my_id, lr.my_name, false);
                 } else {
                     self.update_failure_with_scope(failure, true, 0, FailureScope::Default);
+                    if self.clanto_grant_click_after_password(allow_logon_screen_password) {
+                        return true;
+                    }
                     if !self.begin_trusted_device().await {
                         return false;
                     }

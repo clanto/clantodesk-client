@@ -31,6 +31,7 @@ use std::{
 /// Tolleranza sull'orologio del PC per `not_before` ed `expires_at`.
 const CLOCK_SKEW_SECS: i64 = 120;
 const BLOCKED_FILE: &str = "clanto-sessions-blocked";
+const NONCES_FILE: &str = "clanto-grant-nonces.json";
 const CONTROLLER_ID_OPTION: &str = "clanto-controller-device-id";
 const PREFETCH_TIMEOUT: Duration = Duration::from_secs(5);
 const CONTROLLER_GRANT_TTL: Duration = Duration::from_secs(280);
@@ -82,6 +83,7 @@ pub struct GrantInfo {
     pub permissions: Vec<String>,
     pub max_duration_s: u64,
     pub needs: Requirements,
+    pub expires_at: i64,
 }
 
 impl GrantInfo {
@@ -140,18 +142,60 @@ fn now() -> i64 {
     hbb_common::get_time() / 1000
 }
 
-/// Nonce dei grant già usati, fino alla loro scadenza.
-static SEEN: Mutex<Vec<(String, i64)>> = Mutex::new(Vec::new());
+/// Nonce dei grant già usati, fino alla loro scadenza. Salvati su file: dopo un
+/// riavvio del servizio un grant già usato resta inutilizzabile.
+static SEEN: Mutex<Option<Vec<(String, i64)>>> = Mutex::new(None);
 
-fn mark_seen(nonce: &str, until: i64, now: i64) -> bool {
-    let Ok(mut seen) = SEEN.lock() else {
-        return false;
-    };
+fn load_seen() -> Vec<(String, i64)> {
+    std::fs::read_to_string(Config::path(NONCES_FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn store_seen(seen: &[(String, i64)]) {
+    let path = Config::path(NONCES_FILE);
+    let tmp = path.with_extension("json.tmp");
+    let result = serde_json::to_vec(seen)
+        .map_err(|e| e.to_string())
+        .and_then(|data| std::fs::write(&tmp, data).map_err(|e| e.to_string()))
+        .and_then(|_| std::fs::rename(&tmp, &path).map_err(|e| e.to_string()));
+    if let Err(err) = result {
+        log::error!("session grant nonces not saved: {err}");
+    }
+}
+
+fn is_seen_in(seen: &mut Vec<(String, i64)>, nonce: &str, now: i64) -> bool {
     seen.retain(|(_, t)| *t > now);
-    if seen.iter().any(|(n, _)| n == nonce) {
+    seen.iter().any(|(n, _)| n == nonce)
+}
+
+fn mark_seen_in(seen: &mut Vec<(String, i64)>, nonce: &str, until: i64, now: i64) -> bool {
+    if is_seen_in(seen, nonce, now) {
         return false;
     }
     seen.push((nonce.to_owned(), until + CLOCK_SKEW_SECS));
+    true
+}
+
+fn was_seen(nonce: &str, now: i64) -> bool {
+    let Ok(mut guard) = SEEN.lock() else {
+        return true;
+    };
+    is_seen_in(guard.get_or_insert_with(load_seen), nonce, now)
+}
+
+/// Host: il grant si consuma solo quando la sessione è autorizzata, così una
+/// password sbagliata non lo brucia. `false` se è già stato usato.
+pub fn consume(grant: &GrantInfo) -> bool {
+    let Ok(mut guard) = SEEN.lock() else {
+        return false;
+    };
+    let seen = guard.get_or_insert_with(load_seen);
+    if !mark_seen_in(seen, &grant.nonce, grant.expires_at, now()) {
+        return false;
+    }
+    store_seen(seen);
     true
 }
 
@@ -183,6 +227,7 @@ fn check_payload(
         nonce: p.nonce.clone(),
         permissions: p.constraints.permissions.clone(),
         max_duration_s: p.constraints.max_duration_s,
+        expires_at: p.constraints.expires_at,
         needs: Requirements {
             account: true,
             password: local.password || wants("password"),
@@ -239,7 +284,7 @@ pub fn evaluate(grant: &str) -> Decision {
     if tenant_keys::is_revoked(&info.nonce, &info.session_id, &info.user_id) {
         return refuse_known("revoked");
     }
-    if !mark_seen(&info.nonce, p.constraints.expires_at, now) {
+    if was_seen(&info.nonce, now) {
         return refuse_known("replayed");
     }
     Decision::Grant(info)
@@ -622,8 +667,11 @@ mod tests {
 
     #[test]
     fn nonce_is_used_once() {
-        assert!(mark_seen("unique-nonce", 2000, 1000));
-        assert!(!mark_seen("unique-nonce", 2000, 1000));
-        assert!(mark_seen("unique-nonce", 2000, 5000));
+        let mut seen = Vec::new();
+        assert!(!is_seen_in(&mut seen, "unique-nonce", 1000));
+        assert!(mark_seen_in(&mut seen, "unique-nonce", 2000, 1000));
+        assert!(is_seen_in(&mut seen, "unique-nonce", 1000));
+        assert!(!mark_seen_in(&mut seen, "unique-nonce", 2000, 1000));
+        assert!(mark_seen_in(&mut seen, "unique-nonce", 2000, 5000));
     }
 }
