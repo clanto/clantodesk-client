@@ -54,6 +54,9 @@ class _ToolbarBinding extends _ChatBinding {
   @override
   String mainGetBuildinOption({required String key, dynamic hint}) =>
       key == option ? 'Y' : '';
+  // The Clanto forwarding menu reads its options in toolbarControls.
+  @override
+  String mainGetOptionSync({required String key, dynamic hint}) => '';
   @override
   bool isDisableAccount({dynamic hint}) => false;
   @override
@@ -228,10 +231,8 @@ void main() {
   for (final (option, label) in [
     (kOptionHideToolbarOsPassword, 'OS Password'),
     (kOptionHideToolbarSendClipboardKeystrokes, 'Send clipboard keystrokes'),
-    (kOptionHideToolbarViewCamera, 'View camera'),
     (kOptionHideToolbarTerminal, 'Terminal (beta)'),
     (kOptionHideToolbarTcpTunneling, 'TCP tunneling'),
-    (kOptionHideViewCameraMenu, 'View camera'),
     (kOptionHideTerminalMenu, 'Terminal (beta)'),
     (kOptionHideTcpTunnelingMenu, 'TCP tunneling'),
   ]) {
