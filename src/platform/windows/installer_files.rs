@@ -39,6 +39,8 @@ impl ProtectedInstallFile {
         Self::create(path, &mut io::Cursor::new(bytes), None)
     }
 
+    // Caller is the signed-update path of #15914, not ported.
+    #[allow(dead_code)]
     pub(super) fn copy_verified(source: &Path, expected_sha256: &str) -> ResultType<Self> {
         let mut source = File::open(source)?;
         let path = directory::path()?.with_extension("tmp");
