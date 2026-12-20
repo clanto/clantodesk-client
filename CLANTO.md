@@ -369,6 +369,13 @@ anche nella forma `id@server`, poi il pattern con più caratteri non jolly e inf
 viene sempre combinato in AND con i permessi globali dell'host e non può ampliarli; durante una
 sessione l'operatore presente può ancora modificarne i permessi dalla finestra di connessione.
 
+L'ID è dichiarato dal controller: chi lo conosce può presentarsi con lo stesso ID. Per legare un
+profilo al dispositivo si aggiunge alla voce `key`, la chiave Ed25519 del controller come la stampa
+`--device-key` (la stessa dei controller fidati). Con la chiave il profilo vale solo se il login è
+firmato con essa, per questo host e questa connessione; altrimenti, o con una chiave malformata, si
+applica `view` (stessa etichetta, avviso nel log). Le voci senza chiave restano come prima; le
+impostazioni mostrano un avviso accanto ai profili diversi da `view` senza chiave.
+
 ## Controllo dei file ricevuti dall'host
 
 Il controllo si applica sul lato host ai file ricevuti dal controller, compresi quelli contenuti
@@ -635,6 +642,23 @@ All'avvio la UI reinvia al servizio i valori salvati dalle versioni precedenti, 
 leggerli; altrimenti va disattivato e riattivato il 2FA sull'host. `bot` è tra le
 `SERVER_PROTECTED_KEYS`: un server non può dirottare i codici su un altro bot.
 
+## Irrigidimenti rispetto a upstream
+
+Comportamenti di upstream chiusi nel fork; nei porting vanno conservati.
+
+- **Niente sessioni in chiaro** (`identity_handshake` in `src/server.rs`): se il controller non
+  completa lo scambio di chiavi l'host chiude invece di proseguire senza cifratura.
+- **Cambio lato** (`switch_sides_allowed()` in `src/clanto/config.rs`): solo con il permesso
+  tastiera, mai in sola visualizzazione, e solo verso un ID senza `@`.
+- **`id@server?key=`**: con server fissati al build il controller tiene solo l'ID; il server
+  scritto nell'ID (anche `id@public`, anche da un link `clantodesk://`) è ignorato.
+- **Datagrammi rendezvous**: accettati solo dall'indirizzo del server; i `control_permissions`
+  del rendezvous possono solo togliere permessi, mai riaccenderne uno spento sull'host.
+- **Appunti con file**: con il copia/incolla di file spento il controller rifiuta anche le
+  richieste di contenuto dei file dall'host, non solo i messaggi iniziali.
+- **Avatar del controller**: l'host mostra solo avatar `data:image` o URL HTTPS del proprio
+  api-server; prima del login non scarica indirizzi scelti dal peer.
+
 ## Server nella barra di stato
 
 La barra in basso della finestra principale (desktop) dice a quale server si collega il PC
@@ -709,8 +733,17 @@ anello di aggiornamento si verificano con queste chiavi.
 - **Host iscritto**: `settings.access_mode` del criterio decide. Con le modalità ad account un
   login senza grant valido è rifiutato; il grant deve essere firmato da una chiave fidata, per
   questo PC, nella finestra di validità (tolleranza 120 s), mai usato prima e non revocato.
-  Password e conferma si chiedono se le vuole il grant **o** il criterio locale. I permessi del
-  grant limitano la sessione; allo scadere di `max_duration_s` la connessione si chiude.
+  Password e conferma si chiedono se le vuole il grant **o** il criterio locale; con entrambe
+  prima la password, poi il clic (un clic arrivato prima è ignorato), e `approve-mode=click`
+  chiede il clic anche con un grant. I permessi del grant limitano la sessione; allo scadere di
+  `max_duration_s` la connessione si chiude.
+- **Nonce**: consumato solo quando la sessione è autorizzata, quindi un login fallito non brucia
+  il grant; i nonce usati restano in `clanto-grant-nonces.json` (cartella di configurazione) fino
+  alla scadenza del grant, anche dopo un riavvio del servizio.
+- **Grant legato al controller**: il controller manda in `POST /sessions` la propria chiave
+  (`controller.public_key`, la stessa di `--device-key`) e il server la copia in
+  `controller_key`. Con la chiave l'host accetta il grant solo da un login firmato con essa
+  (`controller_mismatch` altrimenti): un grant copiato non vale da un altro dispositivo.
 - Esito (`ack`) e consenso di chi è al PC vanno al server; il consenso è il clic di accettazione o
   di chiusura nella finestra di gestione.
 
