@@ -883,7 +883,7 @@ async fn wait_initial_config_sync() {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 async fn sync_and_watch_config_dir(sync_done_tx: Option<tokio::sync::oneshot::Sender<()>>) {
-    let mut cfg0 = (Config::get(), Config2::get_for_sync());
+    let mut cfg0 = (Config::get(), Config2::get());
     let mut synced = false;
     let mut is_root_config_empty = false;
     let mut sync_done_tx = sync_done_tx;
@@ -952,7 +952,7 @@ async fn sync_and_watch_config_dir(sync_done_tx: Option<tokio::sync::oneshot::Se
 
                 loop {
                     sleep(CONFIG_SYNC_INTERVAL_SECS).await;
-                    let cfg = (Config::get(), Config2::get_for_sync());
+                    let cfg = (Config::get(), Config2::get());
                     let should_sync = cfg != cfg0 || (is_root_config_empty && !cfg.0.is_empty());
                     if should_sync {
                         if is_root_config_empty {
