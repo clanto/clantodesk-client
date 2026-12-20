@@ -79,14 +79,12 @@ pub(super) async fn encrypted_store_preserves_grants(token: &[u8]) {
     Config2::set_trusted_devices_v2(stored.clone()).unwrap();
     assert!(is_trusted(token).await);
 
-    let mut ciphertext = base64::decode(
-        stored.strip_prefix("00").unwrap(),
-        base64::Variant::Original,
-    )
-    .unwrap();
+    // "02" once a test has registered the machine key provider, "00" before.
+    let (version, encoded) = stored.split_at(2);
+    let mut ciphertext = base64::decode(encoded, base64::Variant::Original).unwrap();
     *ciphertext.last_mut().unwrap() ^= 1;
     let corrupted = format!(
-        "00{}",
+        "{version}{}",
         base64::encode(&ciphertext, base64::Variant::Original)
     );
     Config2::set_trusted_devices_v2(corrupted).unwrap();
