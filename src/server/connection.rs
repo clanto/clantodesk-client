@@ -3061,7 +3061,8 @@ impl Connection<'_> {
                 if let Some(enabled) =
                     crate::get_control_permission(control_permissions.permissions, permission)
                 {
-                    return enabled;
+                    // Clanto: the rendezvous may only take a permission away, never grant one the host disabled.
+                    return enabled && Self::is_permission_enabled_locally(enable_prefix_option);
                 }
             }
         }
@@ -8164,6 +8165,24 @@ fn ip_whitelist_entries(option: &str) -> Vec<String> {
 mod test {
     #[allow(unused)]
     use super::*;
+
+    #[test]
+    fn rendezvous_control_permissions_cannot_grant_a_disabled_permission() {
+        use hbb_common::{protobuf::Enum, rendezvous_proto::control_permissions::Permission};
+        let bits = |p: Permission, v: u64| v << (p.value() * 2);
+        let control = Some(ControlPermissions {
+            permissions: bits(Permission::terminal, 2) | bits(Permission::tunnel, 1),
+            ..Default::default()
+        });
+        Config::set_option(keys::OPTION_ENABLE_TERMINAL.into(), "N".into());
+        Config::set_option(keys::OPTION_ENABLE_TUNNEL.into(), "Y".into());
+        let terminal = Connection::permission(keys::OPTION_ENABLE_TERMINAL, &control);
+        let tunnel = Connection::permission(keys::OPTION_ENABLE_TUNNEL, &control);
+        Config::set_option(keys::OPTION_ENABLE_TERMINAL.into(), "".into());
+        Config::set_option(keys::OPTION_ENABLE_TUNNEL.into(), "".into());
+        assert!(!terminal);
+        assert!(!tunnel);
+    }
 
     // The registry is process-global and the harness runs tests in parallel threads, so every
     // test that admits connections holds this first; a poisoned lock is still a lock.

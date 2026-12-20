@@ -484,6 +484,9 @@ impl RendezvousMediator {
             select! {
                 n = socket.next() => {
                     match n {
+                        Some(Ok((_, from))) if !crate::clanto::config::from_rendezvous(&addr, &from) => {
+                            log::trace!("Ignoring rendezvous datagram from {from:?}");
+                        }
                         Some(Ok((bytes, _))) => {
                             if let Ok(msg) = Message::parse_from_bytes(&bytes) {
                                 rz.handle_resp(msg.union, Sink::Framed(&mut socket, &addr), &server, &mut update_latency).await?;

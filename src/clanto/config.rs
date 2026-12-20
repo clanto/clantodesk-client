@@ -215,6 +215,23 @@ fn drop_foreign_server_if(fixed: bool, id: String) -> String {
     }
 }
 
+/// Il socket UDP verso il rendezvous non è connesso: un datagramma da un'altra
+/// sorgente non deve valere come risposta del server (permessi, IP del peer,
+/// cambio ID). Con un proxy SOCKS il target può essere un nome e la sorgente
+/// la riporta il proxy: lì il confronto non si può fare.
+pub fn from_rendezvous(
+    server: &hbb_common::TargetAddr<'_>,
+    from: &hbb_common::TargetAddr<'_>,
+) -> bool {
+    use hbb_common::TargetAddr::Ip;
+    match (server, from) {
+        (Ip(server), Ip(from)) => {
+            server.ip().to_canonical() == from.ip().to_canonical() && server.port() == from.port()
+        }
+        _ => true,
+    }
+}
+
 pub(crate) fn host_of(server: &str) -> String {
     let server = server.trim();
     if let Some(rest) = server.strip_prefix('[') {
@@ -309,6 +326,19 @@ mod tests {
         assert!(super::is_build_server(true, Some("a.example.com,b.example.com"), "B.example.com"));
         assert!(!super::is_build_server(true, Some("a.example.com"), "evil.example.com"));
         assert!(!super::is_build_server(false, Some("a.example.com"), "a.example.com"));
+    }
+
+    #[test]
+    fn rendezvous_datagrams_only_from_the_server() {
+        use hbb_common::TargetAddr;
+        let server = TargetAddr::Ip("203.0.113.5:21116".parse().unwrap());
+        let ip = |s: &str| TargetAddr::Ip(s.parse().unwrap());
+        assert!(super::from_rendezvous(&server, &ip("203.0.113.5:21116")));
+        assert!(super::from_rendezvous(&server, &ip("[::ffff:203.0.113.5]:21116")));
+        assert!(!super::from_rendezvous(&server, &ip("198.51.100.7:21116")));
+        assert!(!super::from_rendezvous(&server, &ip("203.0.113.5:40000")));
+        let named = TargetAddr::Domain("rs.example.com".into(), 21116);
+        assert!(super::from_rendezvous(&named, &ip("198.51.100.7:21116")));
     }
 
     #[test]
