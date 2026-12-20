@@ -255,6 +255,17 @@ fn peer_avatar_for(avatar: &str, api: Option<&str>) -> String {
     }
 }
 
+/// Lo scambio di ruoli fa partire su questo PC una connessione verso l'ID che
+/// il controller ha dichiarato: serve almeno il controllo della tastiera (niente
+/// sola visione, né profilo `view`) e un ID senza server esterno.
+pub fn switch_sides_allowed(keyboard: bool, peer_id: &str) -> bool {
+    let allowed = keyboard && !peer_id.is_empty() && !peer_id.contains('@');
+    if !allowed {
+        log::warn!("Switch sides refused for peer {peer_id}: keyboard control is required");
+    }
+    allowed
+}
+
 pub(crate) fn host_of(server: &str) -> String {
     let server = server.trim();
     if let Some(rest) = server.strip_prefix('[') {
@@ -349,6 +360,14 @@ mod tests {
         assert!(super::is_build_server(true, Some("a.example.com,b.example.com"), "B.example.com"));
         assert!(!super::is_build_server(true, Some("a.example.com"), "evil.example.com"));
         assert!(!super::is_build_server(false, Some("a.example.com"), "a.example.com"));
+    }
+
+    #[test]
+    fn switch_sides_needs_keyboard_and_a_plain_id() {
+        assert!(super::switch_sides_allowed(true, "123456789"));
+        assert!(!super::switch_sides_allowed(false, "123456789"));
+        assert!(!super::switch_sides_allowed(true, "123@evil.example.com"));
+        assert!(!super::switch_sides_allowed(true, ""));
     }
 
     #[test]

@@ -4768,7 +4768,9 @@ impl Connection<'_> {
                     #[cfg(feature = "flutter")]
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     Some(misc::Union::SwitchSidesRequest(s)) => {
-                        if let Ok(uuid) = uuid::Uuid::from_slice(&s.uuid.to_vec()[..]) {
+                        if let Some(uuid) = uuid::Uuid::from_slice(&s.uuid.to_vec()[..]).ok().filter(|_| {
+                            crate::clanto::config::switch_sides_allowed(self.keyboard, &self.lr.my_id)
+                        }) {
                             if crate::server::insert_pending_switch_sides_uuid(
                                 self.lr.my_id.clone(),
                                 uuid.clone(),
