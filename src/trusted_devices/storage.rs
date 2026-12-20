@@ -1,5 +1,12 @@
 use hbb_common::{
-    anyhow::anyhow, config::Config2, password_security::symmetric_crypt, sodiumoxide::base64,
+    anyhow::anyhow,
+    bail,
+    config::Config2,
+    password_security::{
+        encrypt_scoped_payload, key_provider_registered, symmetric_crypt, symmetric_crypt_scoped,
+        KeyScope, MACHINE_ENC_VERSION,
+    },
+    sodiumoxide::base64,
     ResultType,
 };
 use std::sync::{Mutex, MutexGuard};
@@ -49,10 +56,22 @@ impl GrantsStorage {
     }
 
     pub fn write(&self, grants: &super::Grants) -> ResultType<()> {
-        let ciphertext = symmetric_crypt(&serde_json::to_vec(grants)?, true)
-            .map_err(|_| anyhow!("Could not encrypt trusted-device grants"))?;
+        let plaintext = serde_json::to_vec(grants)?;
+        // Same rule as the other host secrets: the machine key when the Clanto key provider is
+        // registered, the upstream format only without one, never "00" when the key is missing.
+        let (version, ciphertext) = match encrypt_scoped_payload(&plaintext, KeyScope::Machine) {
+            Ok(payload) => (MACHINE_ENC_VERSION, payload),
+            Err(()) if key_provider_registered() => {
+                bail!("machine credential key is unavailable")
+            }
+            Err(()) => (
+                ENCRYPTION_VERSION,
+                symmetric_crypt(&plaintext, true)
+                    .map_err(|_| anyhow!("Could not encrypt trusted-device grants"))?,
+            ),
+        };
         Config2::set_trusted_devices_v2(format!(
-            "{ENCRYPTION_VERSION}{}",
+            "{version}{}",
             base64::encode(&ciphertext, base64::Variant::Original)
         ))
     }
@@ -62,12 +81,22 @@ fn decode(value: &str) -> ResultType<super::Grants> {
     if value.is_empty() {
         return Ok(super::Grants::default());
     }
-    let ciphertext = value
-        .strip_prefix(ENCRYPTION_VERSION)
-        .ok_or_else(|| anyhow!("Invalid encrypted trusted-device grants"))?;
+    let (scoped, ciphertext) = if let Some(rest) = value.strip_prefix(MACHINE_ENC_VERSION) {
+        (true, rest)
+    } else if let Some(rest) = value.strip_prefix(ENCRYPTION_VERSION) {
+        (false, rest)
+    } else {
+        bail!("Invalid encrypted trusted-device grants");
+    };
     let ciphertext = base64::decode(ciphertext, base64::Variant::Original)
         .map_err(|_| anyhow!("Invalid encrypted trusted-device grants"))?;
-    let plaintext = symmetric_crypt(&ciphertext, false)
-        .map_err(|_| anyhow!("Could not decrypt trusted-device grants"))?;
+    let plaintext = if scoped {
+        let mut data = MACHINE_ENC_VERSION.as_bytes().to_vec();
+        data.extend(ciphertext);
+        symmetric_crypt_scoped(&data, false, KeyScope::Machine)
+    } else {
+        symmetric_crypt(&ciphertext, false)
+    }
+    .map_err(|_| anyhow!("Could not decrypt trusted-device grants"))?;
     serde_json::from_slice(&plaintext).map_err(|_| anyhow!("Invalid trusted-device grants"))
 }
