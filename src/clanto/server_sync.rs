@@ -29,6 +29,8 @@ pub const SERVER_PROTECTED_KEYS: &[&str] = &[
     "temporary-password-length",
     "allow-only-conn-window-open",
     "enable-trusted-devices",
+    "trusted-device-expiration-days",
+    "allow-drm-capture",
     "id-whitelist",
     "whitelist",
     "clanto-id-permissions",

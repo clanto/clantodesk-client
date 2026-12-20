@@ -557,9 +557,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           },
               marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
               help: 'Help',
-              link: currentIsWayland
-                  ? 'https://rustdesk.com/docs/en/client/linux/#x11-required'
-                  : 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
+              link: ClantoBrand.current.supportUrl));
         }
       } else if (bind.mainCurrentIsWayland()) {
         LinuxCards.add(buildInstallCard(
