@@ -96,6 +96,10 @@ struct ProfileConfig {
     profile: Profile,
     #[serde(default)]
     perms: CustomPermissions,
+    /// Chiave Ed25519 del controller (come `--device-key`): con la chiave il profilo
+    /// vale solo se il login è firmato con essa, altrimenti si applica `view`.
+    #[serde(default)]
+    key: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -146,19 +150,33 @@ impl ResolvedProfile {
 pub struct Resolution {
     pub profile: Option<ResolvedProfile>,
     pub invalid_json: bool,
+    pub key_unproven: bool,
 }
 
 pub fn resolve_profile(id_whitelist: &[String], json: &str, controller_id: &str) -> Resolution {
+    resolve_profile_with_proof(id_whitelist, json, controller_id, &|_| false)
+}
+
+/// `proof` riceve la chiave indicata nella voce e dice se il controller ha firmato
+/// il login con essa.
+pub fn resolve_profile_with_proof(
+    id_whitelist: &[String],
+    json: &str,
+    controller_id: &str,
+    proof: &dyn Fn(&[u8]) -> bool,
+) -> Resolution {
     let Some(entry) = matching_entry(id_whitelist, controller_id) else {
         return Resolution {
             profile: None,
             invalid_json: false,
+            key_unproven: false,
         };
     };
     if json.trim().is_empty() {
         return Resolution {
             profile: Some(ResolvedProfile::full()),
             invalid_json: false,
+            key_unproven: false,
         };
     }
     let profiles = match serde_json::from_str::<BTreeMap<String, ProfileConfig>>(json) {
@@ -167,6 +185,7 @@ pub fn resolve_profile(id_whitelist: &[String], json: &str, controller_id: &str)
             return Resolution {
                 profile: Some(ResolvedProfile::view()),
                 invalid_json: true,
+                key_unproven: false,
             };
         }
     };
@@ -177,8 +196,24 @@ pub fn resolve_profile(id_whitelist: &[String], json: &str, controller_id: &str)
         return Resolution {
             profile: Some(ResolvedProfile::full()),
             invalid_json: false,
+            key_unproven: false,
         };
     };
+    if !config.key.trim().is_empty() {
+        let proven = crate::clanto::trusted_controllers::decode_key(&config.key)
+            .map_or(false, |key| proof(&key));
+        if !proven {
+            return Resolution {
+                profile: Some(ResolvedProfile::new(
+                    config.name.clone(),
+                    Profile::View,
+                    CustomPermissions::default(),
+                )),
+                invalid_json: false,
+                key_unproven: true,
+            };
+        }
+    }
     Resolution {
         profile: Some(ResolvedProfile::new(
             config.name.clone(),
@@ -186,6 +221,7 @@ pub fn resolve_profile(id_whitelist: &[String], json: &str, controller_id: &str)
             config.perms,
         )),
         invalid_json: false,
+        key_unproven: false,
     }
 }
 
@@ -193,8 +229,12 @@ pub fn resolve_profile_logged(
     id_whitelist: &[String],
     json: &str,
     controller_id: &str,
+    proof: &dyn Fn(&[u8]) -> bool,
 ) -> Option<ResolvedProfile> {
-    let resolution = resolve_profile(id_whitelist, json, controller_id);
+    let resolution = resolve_profile_with_proof(id_whitelist, json, controller_id, proof);
+    if resolution.key_unproven {
+        hbb_common::log::warn!("Controller {controller_id} did not prove the key of its ID profile; applying the view profile");
+    }
     if resolution.invalid_json {
         hbb_common::throttled_log!(
             Duration::from_secs(60),
@@ -370,5 +410,22 @@ mod tests {
                 assert_eq!(profile.allows(permission), expected, "{id}: {permission:?}");
             }
         }
+    }
+
+    #[test]
+    fn pinned_key_needs_a_valid_proof() {
+        let key = [7u8; 32];
+        let encoded = crate::clanto::trusted_controllers::encode_key(&key);
+        let json = format!(r#"{{"12345":{{"name":"Tecnico","profile":"full","key":"{encoded}"}}}}"#);
+        let entries = list(&["12345"]);
+        let proven = resolve_profile_with_proof(&entries, &json, "12345", &|k| k == key);
+        assert_eq!(proven.profile.expect("profile").profile, Profile::Full);
+        let unproven = resolve_profile_with_proof(&entries, &json, "12345", &|_| false);
+        assert!(unproven.key_unproven);
+        let profile = unproven.profile.expect("fail-closed profile");
+        assert_eq!((profile.profile, profile.name.as_str()), (Profile::View, "Tecnico"));
+        let bad = r#"{"12345":{"profile":"full","key":"not-a-key"}}"#;
+        let bad = resolve_profile_with_proof(&entries, bad, "12345", &|_| true);
+        assert_eq!(bad.profile.expect("profile").profile, Profile::View);
     }
 }

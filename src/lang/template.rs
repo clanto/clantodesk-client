@@ -1252,5 +1252,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Unexpected camera stream", ""),
         ("Deny", ""),
         ("Allow", ""),
+        ("id_permissions_no_key_tip", ""),
     ].iter().cloned().collect();
 }

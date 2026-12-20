@@ -170,6 +170,11 @@ class _IdPermissionsDialogState extends State<_IdPermissionsDialog> {
         setState(() => _error = '${translate('Invalid ID')} $pattern');
         return;
       }
+      final key = draft.key.text.trim();
+      if (key.isNotEmpty && !clantoIsControllerKey(key)) {
+        setState(() => _error = '${translate('Invalid device key')} $pattern');
+        return;
+      }
       if (!patterns.add(pattern.toLowerCase())) {
         setState(() => _error = translate('Duplicate ID or pattern'));
         return;
@@ -212,10 +217,28 @@ class _IdPermissionsDialogState extends State<_IdPermissionsDialog> {
     );
   }
 
+  Widget _keyField(_IdPermissionDraft entry, {String? label}) {
+    return TextField(
+      controller: entry.key,
+      enabled: widget.enabled,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: label,
+      ),
+    ).workaroundFreezeLinuxMint();
+  }
+
   Widget _actions(_IdPermissionDraft entry, int index) {
     return Wrap(
       spacing: 4,
       children: [
+        if (entry.profile != ClantoIdProfile.view &&
+            entry.key.text.trim().isEmpty)
+          Tooltip(
+            message: translate('id_permissions_no_key_tip'),
+            child: const Icon(Icons.warning_amber, color: Colors.orange),
+          ),
         if (entry.profile == ClantoIdProfile.custom)
           TextButton(
             onPressed: widget.enabled ? () => _editPermissions(entry) : null,
@@ -238,6 +261,7 @@ class _IdPermissionsDialogState extends State<_IdPermissionsDialog> {
           DataColumn(label: Text(translate('ID or pattern'))),
           DataColumn(label: Text(translate('Name'))),
           DataColumn(label: Text(translate('Profile'))),
+          DataColumn(label: Text(translate('Device key'))),
           const DataColumn(label: SizedBox.shrink()),
         ],
         rows: _entries.indexed
@@ -261,6 +285,10 @@ class _IdPermissionsDialogState extends State<_IdPermissionsDialog> {
                   DataCell(SizedBox(
                     width: 175,
                     child: _profileField(item.$2),
+                  )),
+                  DataCell(SizedBox(
+                    width: 190,
+                    child: _keyField(item.$2),
                   )),
                   DataCell(_actions(item.$2, item.$1)),
                 ]))
@@ -294,6 +322,8 @@ class _IdPermissionsDialogState extends State<_IdPermissionsDialog> {
                       ),
                     ).workaroundFreezeLinuxMint(),
                     const SizedBox(height: 10),
+                    _keyField(item.$2, label: translate('Device key')),
+                    const SizedBox(height: 10),
                     Row(children: [
                       Expanded(child: _profileField(item.$2)),
                       _actions(item.$2, item.$1),
@@ -310,9 +340,9 @@ class _IdPermissionsDialogState extends State<_IdPermissionsDialog> {
     return AlertDialog(
       title: Text(translate('Authorized IDs')),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 620),
+        constraints: const BoxConstraints(maxWidth: 1040, maxHeight: 620),
         child: SizedBox(
-          width: 820,
+          width: 1040,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -366,8 +396,10 @@ class _IdPermissionDraft {
     required String name,
     required this.profile,
     required this.permissions,
+    String key = '',
   })  : pattern = TextEditingController(text: pattern),
-        name = TextEditingController(text: name);
+        name = TextEditingController(text: name),
+        key = TextEditingController(text: key);
 
   factory _IdPermissionDraft.fromEntry(ClantoIdPermissionEntry entry) {
     return _IdPermissionDraft(
@@ -375,6 +407,7 @@ class _IdPermissionDraft {
       name: entry.name,
       profile: entry.profile,
       permissions: Set.of(entry.permissions),
+      key: entry.key,
     );
   }
 
@@ -387,6 +420,7 @@ class _IdPermissionDraft {
 
   final TextEditingController pattern;
   final TextEditingController name;
+  final TextEditingController key;
   ClantoIdProfile profile;
   Set<String> permissions;
 
@@ -396,11 +430,13 @@ class _IdPermissionDraft {
       name: name.text.trim(),
       profile: profile,
       permissions: Set.unmodifiable(permissions),
+      key: key.text.trim(),
     );
   }
 
   void dispose() {
     pattern.dispose();
     name.dispose();
+    key.dispose();
   }
 }

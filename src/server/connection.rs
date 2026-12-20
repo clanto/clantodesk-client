@@ -3178,6 +3178,15 @@ impl Connection<'_> {
             &id_whitelist,
             &Config::get_option(id_permissions::OPTION_ID_PERMISSIONS),
             &self.lr.my_id,
+            &|pinned| {
+                crate::clanto::trusted_controllers::verify_pinned_login(
+                    &self.hash.challenge,
+                    &self.lr.my_id,
+                    pinned,
+                    &self.lr.clanto_device_key,
+                    &self.lr.clanto_device_sig,
+                )
+            },
         );
 
         self.id_profile.clear();

@@ -570,5 +570,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("clanto_update_done", "Update installed. Reopen ClantoDesk to use the new version."),
         ("clanto_access_hours_error", "Access to the remote PC is not allowed at this time."),
         ("clanto-require-2fa-tip", "Policy requires two-factor authentication: every incoming connection is rejected until you enable it."),
+        ("id_permissions_no_key_tip", "Without a device key the ID is only claimed: anyone who copies it gets this profile. Add the key to bind it to the device."),
     ].iter().cloned().collect();
 }

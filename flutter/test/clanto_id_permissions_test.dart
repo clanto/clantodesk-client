@@ -53,4 +53,16 @@ void main() {
     expect(roundTrip.entries[0].permissions, {'keyboard', 'clipboard'});
     expect(encoded, isNot(contains('orphan')));
   });
+
+  test('keeps the controller key of an entry', () {
+    const key = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    final encoded = clantoSerializeIdPermissions([
+      const ClantoIdPermissionEntry(pattern: '100', key: key),
+    ]);
+    final roundTrip = clantoParseIdPermissions(encoded, ['100']);
+
+    expect(roundTrip.entries.single.key, key);
+    expect(clantoIsControllerKey(key), isTrue);
+    expect(clantoIsControllerKey('not-a-key'), isFalse);
+  });
 }

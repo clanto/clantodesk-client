@@ -26,24 +26,28 @@ class ClantoIdPermissionEntry {
     this.name = '',
     this.profile = ClantoIdProfile.full,
     this.permissions = const {},
+    this.key = '',
   });
 
   final String pattern;
   final String name;
   final ClantoIdProfile profile;
   final Set<String> permissions;
+  final String key;
 
   ClantoIdPermissionEntry copyWith({
     String? pattern,
     String? name,
     ClantoIdProfile? profile,
     Set<String>? permissions,
+    String? key,
   }) {
     return ClantoIdPermissionEntry(
       pattern: pattern ?? this.pattern,
       name: name ?? this.name,
       profile: profile ?? this.profile,
       permissions: permissions ?? this.permissions,
+      key: key ?? this.key,
     );
   }
 }
@@ -116,6 +120,8 @@ ClantoIdPermissionEntry _parseProfile(dynamic value) {
   final name = value['name'];
   final rawProfile = value['profile'];
   if (name != null && name is! String) throw const FormatException();
+  final key = value['key'];
+  if (key != null && key is! String) throw const FormatException();
   if (rawProfile is! String) throw const FormatException();
   ClantoIdProfile? profile;
   for (final candidate in ClantoIdProfile.values) {
@@ -147,8 +153,13 @@ ClantoIdPermissionEntry _parseProfile(dynamic value) {
     name: name is String ? name : '',
     profile: profile,
     permissions: Set.unmodifiable(permissions),
+    key: key is String ? key.trim() : '',
   );
 }
+
+/// Ed25519 public key as printed by `--device-key` (base64url, no padding).
+bool clantoIsControllerKey(String key) =>
+    RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(key);
 
 ClantoIdPermissionsDocument _invalidDocument(List<String> patterns) {
   return ClantoIdPermissionsDocument(
@@ -177,6 +188,7 @@ String clantoSerializeIdPermissions(
           for (final permission in clantoIdPermissionKeys)
             if (entry.permissions.contains(permission)) permission: true,
         },
+      if (entry.key.trim().isNotEmpty) 'key': entry.key.trim(),
     };
   }
   return jsonEncode(result);

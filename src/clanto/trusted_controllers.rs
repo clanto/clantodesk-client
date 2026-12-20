@@ -245,6 +245,32 @@ pub fn verify_login(challenge: &str, controller_id: &str, key: &[u8], signature:
     )
 }
 
+/// Lato host: vero solo se il controller firma il login di questa connessione
+/// con la chiave `pinned`, indicata dall'host per una voce dei permessi per ID.
+pub fn verify_pinned_login(
+    challenge: &str,
+    controller_id: &str,
+    pinned: &[u8],
+    key: &[u8],
+    signature: &[u8],
+) -> bool {
+    let host_id = Config::get_id();
+    if pinned != key || host_id.is_empty() || challenge.is_empty() || controller_id.is_empty() {
+        return false;
+    }
+    let (Some(pk), Ok(signature)) = (
+        sign::PublicKey::from_slice(key),
+        sign::Signature::from_bytes(signature),
+    ) else {
+        return false;
+    };
+    sign::verify_detached(
+        &signature,
+        &canonical_message(&host_id, challenge, controller_id, key),
+        &pk,
+    )
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 const CLI_COMMANDS: &[&str] = &["--device-key", "--trust-controller", "--untrust-controller"];
 

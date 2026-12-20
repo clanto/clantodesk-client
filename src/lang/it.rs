@@ -1253,5 +1253,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Unexpected camera stream", "Flusso della webcam inatteso"),
         ("Deny", "Nega"),
         ("Allow", "Consenti"),
+        ("id_permissions_no_key_tip", "Senza chiave del dispositivo l'ID è solo dichiarato: chi lo imita ottiene questo profilo. Indica la chiave per legarlo al dispositivo"),
     ].iter().cloned().collect();
 }
