@@ -492,6 +492,10 @@ fn write_async(record: SessionRecord) {
     }
 }
 
+/// Evento di audit con l'ultimo anello della catena: la copia esterna (Event Log,
+/// SIEM) permette di riconoscere una catena riscritta da chi ha la chiave macchina.
+pub const KIND_CHAIN_ANCHOR: &str = "clanto_session_log_anchor";
+
 fn write_value_async(value: Value) {
     if let Err(err) = writer().send(WriterMessage::Append(value)) {
         log::debug!("session log queue: {}", err);
@@ -513,7 +517,13 @@ fn writer() -> &'static mpsc::Sender<WriterMessage> {
                             let last = chain.get_or_insert_with(|| last_link(&dir));
                             let link = chain_value(&mut value, last.as_ref());
                             match append_record(&dir, &value) {
-                                Ok(()) => *last = Some(link),
+                                Ok(()) => {
+                                    crate::clanto::audit_sink::emit(
+                                        KIND_CHAIN_ANCHOR,
+                                        &json!({"seq": link.seq, "hash": &link.hash}),
+                                    );
+                                    *last = Some(link);
+                                }
                                 Err(err) => log::debug!("session log: {}", err),
                             }
                         }
