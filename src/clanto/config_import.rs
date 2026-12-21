@@ -21,6 +21,10 @@ pub fn should_import_config(
 
 pub fn import_config(source_config: &Path) {
     let source_config2 = PathBuf::from(source_config.to_string_lossy().replace(".toml", "2.toml"));
+    if [source_config, source_config2.as_path()].iter().any(|p| is_link(p)) {
+        log::error!("Refusing to import configuration through a link: {source_config:?}");
+        return;
+    }
     let destination_config = Config::file();
     let destination_config2 = Config2::file();
     let source_newer = get_modified_time(source_config) > get_modified_time(&destination_config);
@@ -119,6 +123,24 @@ fn import_config_files(
         }
     }
     Ok(())
+}
+
+/// Collegamento (symlink, junction, reparse point) nel file o nella cartella
+/// che lo contiene: l'importazione legge solo file reali.
+fn is_link(path: &Path) -> bool {
+    path.ancestors().take(2).any(|p| {
+        let Ok(meta) = fs::symlink_metadata(p) else {
+            return false;
+        };
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                return true;
+            }
+        }
+        meta.file_type().is_symlink()
+    })
 }
 
 fn destination_has_identity(path: &Path) -> Result<bool> {

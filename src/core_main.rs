@@ -455,6 +455,10 @@ pub fn core_main() -> Option<Vec<String>> {
             }
             return None;
         } else if args[0] == "--import-config" {
+            if !is_root() {
+                println!("Administrative privileges required!");
+                return None;
+            }
             if args.len() == 2 {
                 let filepath;
                 let path = std::path::Path::new(&args[1]);
