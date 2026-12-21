@@ -243,6 +243,12 @@ fn remove_stream(key: Key, stream_id: i32) {
     }
 }
 
+/// Il decoder VP8 legge il tipo dal frame stesso (bit 0 del primo byte), non dal flag `key`
+/// del peer: un keyframe con `key=false` va comunque controllato nelle dimensioni.
+fn decodes_as_keyframe(frame: &ClantoMediaFrame) -> bool {
+    frame.key || frame.data.first().is_some_and(|b| b & 1 == 0)
+}
+
 fn receive(
     rx: mpsc::Receiver<ClantoMediaFrame>,
     mut sink: Box<dyn camera_sink::Sink>,
@@ -258,7 +264,7 @@ fn receive(
     let mut waiting_key = true;
     while let Ok(frame) = rx.recv() {
         let mut keyframe = false;
-        if frame.key {
+        if decodes_as_keyframe(&frame) {
             match vp8_keyframe_size(&frame.data) {
                 Some(dims) if dims == size => {}
                 Some(_) => return (frames, Some("The camera changed resolution".to_owned())),
@@ -409,5 +415,19 @@ mod tests {
         forged[6..10].copy_from_slice(&[0xff, 0x3f, 0xff, 0x3f]);
         assert_eq!(vp8_keyframe_size(&forged), Some((16383, 16383)));
         assert_eq!(vp8_keyframe_size(&data[..5]), None);
+    }
+
+    #[test]
+    fn unflagged_keyframe_is_still_size_checked() {
+        use super::super::media::{Encoder, Source, TestPattern};
+        let mut source = TestPattern::new(320, 240);
+        let mut encoder = Encoder::new(320, 240, 15).unwrap();
+        let key = encoder.encode(&source.next().unwrap().unwrap(), 0).unwrap().remove(0).0;
+        let mut forged = ClantoMediaFrame { data: key.into(), key: false, ..Default::default() };
+        assert!(decodes_as_keyframe(&forged), "keyframe con key=false");
+        let inter = encoder.encode(&source.next().unwrap().unwrap(), 1).unwrap().remove(0);
+        assert!(!inter.1);
+        forged.data = inter.0.into();
+        assert!(!decodes_as_keyframe(&forged));
     }
 }
