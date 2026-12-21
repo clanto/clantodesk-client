@@ -1413,6 +1413,7 @@ impl<T: InvokeUiSession> Remote<T> {
                 }
             },
             Data::TakeScreenshot((display, sid)) => {
+                crate::clanto::outgoing::screenshot_requested(&sid);
                 let mut msg = Message::new();
                 msg.set_screenshot_request(ScreenshotRequest {
                     display,
@@ -2227,6 +2228,9 @@ impl<T: InvokeUiSession> Remote<T> {
                                 if job.r#type == fs::JobType::Generic {
                                     write_error = result.err().map(|err| err.to_string());
                                     self.update_jobs_status();
+                                } else if crate::clanto::outgoing::print_job_too_big(job.finished_size()) {
+                                    log::warn!("Print job {id} over the size limit, cancelled");
+                                    write_error = Some("Print job too large".to_owned());
                                 }
                             }
                             if let Some(err) = write_error {
@@ -2640,6 +2644,11 @@ impl<T: InvokeUiSession> Remote<T> {
                 Some(message::Union::PeerInfo(pi)) => {
                     self.handler.set_displays(&pi.displays);
                     self.handler.set_platform_additions(&pi.platform_additions);
+                }
+                Some(message::Union::ScreenshotResponse(response))
+                    if !crate::clanto::outgoing::screenshot_expected(&response.sid) =>
+                {
+                    log::warn!("Unrequested screenshot from the peer ignored");
                 }
                 Some(message::Union::ScreenshotResponse(response)) => {
                     crate::client::screenshot::set_screenshot(response.data);

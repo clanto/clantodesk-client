@@ -32,9 +32,46 @@ pub fn is_file_data_request(clip: &clipboard::ClipboardFile) -> bool {
     )
 }
 
+/// Tetto di un job di stampa remota, tenuto in memoria dal controller.
+pub const MAX_PRINT_JOB_BYTES: u64 = 256 * 1024 * 1024;
+
+pub fn print_job_too_big(size: u64) -> bool {
+    size > MAX_PRINT_JOB_BYTES
+}
+
+static SCREENSHOTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Il controller ha chiesto uno screenshot per la sessione `sid`.
+pub fn screenshot_requested(sid: &str) {
+    if let Ok(mut pending) = SCREENSHOTS.lock() {
+        if !pending.iter().any(|p| p == sid) {
+            pending.push(sid.to_owned());
+        }
+    }
+}
+
+/// Vero una volta per richiesta: uno screenshot che l'host manda senza
+/// richiesta non sostituisce quello in memoria né apre la finestra.
+pub fn screenshot_expected(sid: &str) -> bool {
+    let Ok(mut pending) = SCREENSHOTS.lock() else {
+        return false;
+    };
+    let before = pending.len();
+    pending.retain(|p| p != sid);
+    pending.len() != before
+}
+
 #[cfg(test)]
 mod tests {
     use super::allowed_value;
+
+    #[test]
+    fn screenshot_only_when_requested_and_once() {
+        assert!(!super::screenshot_expected("s-test"));
+        super::screenshot_requested("s-test");
+        assert!(super::screenshot_expected("s-test"));
+        assert!(!super::screenshot_expected("s-test"));
+    }
 
     #[test]
     fn absent_or_yes_allows_and_no_blocks() {
