@@ -9,8 +9,9 @@
 //! virgola, `24:00` come fine giornata. Una fascia con fine prima dell'inizio
 //! prosegue nel giorno dopo (`fri 22:00-06:00`). `none` = nessuna fascia.
 //! Ora locale dell'host.
-//! Fuori dalle fasce ogni accesso è rifiutato; una voce non valida rende
-//! l'opzione non valida e l'accesso è rifiutato (fail-closed).
+//! Fuori dalle fasce ogni accesso è rifiutato e le sessioni aperte si chiudono
+//! entro 30 secondi; una voce non valida rende l'opzione non valida e l'accesso
+//! è rifiutato (fail-closed).
 
 use chrono::{Datelike, Local, Timelike};
 use hbb_common::{config::Config, log};
@@ -93,6 +94,22 @@ pub fn allowed_at(windows: &[Window], weekday: usize, minute: u32) -> bool {
             (w.days[weekday] && minute >= w.start) || (w.days[yesterday] && minute < w.end)
         }
     })
+}
+
+/// Sessione già aperta fuori fascia: stesso esito di `login_block`, ricalcolato
+/// al più ogni 30 secondi per tutte le connessioni.
+pub fn session_block() -> Option<String> {
+    use std::{sync::Mutex, time::{Duration, Instant}};
+    static CACHE: Mutex<Option<(Instant, Option<String>)>> = Mutex::new(None);
+    let mut cache = CACHE.lock().ok()?;
+    if let Some((at, block)) = cache.as_ref() {
+        if at.elapsed() < Duration::from_secs(30) {
+            return block.clone();
+        }
+    }
+    let block = login_block();
+    *cache = Some((Instant::now(), block.clone()));
+    block
 }
 
 /// Motivo del rifiuto, già tradotto, se adesso l'accesso non è consentito.

@@ -1340,6 +1340,13 @@ impl Connection<'_> {
                             break;
                         }
                     }
+                    if conn.authorized {
+                        if let Some(reason) = crate::clanto::access_hours::session_block() {
+                            conn.send_close_reason_no_retry(&reason).await;
+                            conn.on_close("outside access hours", true).await;
+                            break;
+                        }
+                    }
                     conn.file_remove_log_control.on_timer().drain(..).map(|x| conn.send_to_cm(x)).count();
                     #[cfg(feature = "hwcodec")]
                     conn.update_supported_encoding();
