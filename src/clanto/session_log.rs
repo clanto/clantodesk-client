@@ -26,6 +26,12 @@ use std::{
 pub const OPT_SESSION_LOG_DAYS: &str = "clanto-session-log-days";
 const MAX_FILES: usize = 50;
 const MAX_RECORD_CHARS: usize = 256 * 1024;
+/// ID, nome e motivi li sceglie il peer, anche non autenticato: tagliati prima di salvarli.
+const MAX_PEER_FIELD_CHARS: usize = 128;
+const MAX_DETAIL_CHARS: usize = 1024;
+/// Oltre questa dimensione il file del mese non cresce più: i tentativi rifiutati non riempiono
+/// il disco. Resta l'audit SIEM.
+const MAX_MONTH_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Clone, Default, Serialize)]
@@ -111,6 +117,19 @@ fn now() -> DateTime<Utc> {
 
 fn key(conn_id: i32, started_at: &str) -> String {
     format!("{}:{}", conn_id, started_at)
+}
+
+fn clip(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
+}
+
+fn clip_value(value: Option<&Value>, max: usize) -> Value {
+    match value {
+        Some(Value::String(text)) => Value::String(clip(text, max)),
+        Some(other) if other.to_string().chars().count() <= max => other.clone(),
+        Some(other) => Value::String(clip(&other.to_string(), max)),
+        None => Value::Null,
+    }
 }
 
 fn value_str(value: &Value, key: &str) -> String {
@@ -261,16 +280,14 @@ fn apply_connection(registry: &mut Registry, value: &Value) -> Option<SessionRec
             }
             to_write = Some(record.clone());
         } else if let Some(peer) = value.get("peer").and_then(Value::as_array) {
-            record.peer_id = peer
-                .first()
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            record.peer_name = peer
-                .get(1)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
+            record.peer_id = clip(
+                peer.first().and_then(Value::as_str).unwrap_or_default(),
+                MAX_PEER_FIELD_CHARS,
+            );
+            record.peer_name = clip(
+                peer.get(1).and_then(Value::as_str).unwrap_or_default(),
+                MAX_PEER_FIELD_CHARS,
+            );
             record.connection_type = connection_type(value);
             record.primary_auth = value_i64(value, "primary_auth");
             record.two_factor = value_i64(value, "two_factor");
@@ -351,7 +368,7 @@ fn alarm_record(value: &Value) -> Value {
         "occurred_at": now().to_rfc3339(),
         "conn_id": value.get("conn_id").cloned().unwrap_or(Value::Null),
         "alarm_type": value.get("typ").cloned().unwrap_or(Value::Null),
-        "details": value.get("info").cloned().unwrap_or(Value::Null),
+        "details": clip_value(value.get("info"), MAX_DETAIL_CHARS),
     });
     if let Some(info) = value
         .get("info")
@@ -359,13 +376,13 @@ fn alarm_record(value: &Value) -> Value {
         .and_then(|v| serde_json::from_str::<Value>(v).ok())
     {
         record["ip"] = info.get("ip").cloned().unwrap_or(Value::Null);
-        record["peer_id"] = info.get("id").cloned().unwrap_or(Value::Null);
-        record["peer_name"] = info.get("name").cloned().unwrap_or(Value::Null);
+        record["peer_id"] = clip_value(info.get("id"), MAX_PEER_FIELD_CHARS);
+        record["peer_name"] = clip_value(info.get("name"), MAX_PEER_FIELD_CHARS);
         if let Some(reason_class) = info.get("reason_class") {
             record["reason_class"] = reason_class.clone();
         }
         if let Some(reason) = info.get("reason") {
-            record["reason_detail"] = reason.clone();
+            record["reason_detail"] = clip_value(Some(reason), MAX_DETAIL_CHARS);
         }
         if let Some(failed_rules) = info.get("failed_rules") {
             record["failed_rules"] = failed_rules.clone();
@@ -514,6 +531,9 @@ fn writer() -> &'static mpsc::Sender<WriterMessage> {
                     match message {
                         WriterMessage::Append(mut value) if enabled() => {
                             let dir = log_dir();
+                            if month_file_full(&dir) {
+                                continue;
+                            }
                             let last = chain.get_or_insert_with(|| last_link(&dir));
                             let link = chain_value(&mut value, last.as_ref());
                             match append_record(&dir, &value) {
@@ -666,6 +686,21 @@ fn open_line(line: &str) -> Option<Value> {
     }
     let (plain, success, _) = decrypt_str_or_original_scoped(line, KeyScope::Machine);
     success.then(|| serde_json::from_str(&plain).ok()).flatten()
+}
+
+/// Prima di concatenare il record: uno scartato non deve avanzare la catena.
+fn month_file_full(dir: &Path) -> bool {
+    let path = dir.join(format!("sessions-{}.jsonl", Local::now().format("%Y-%m")));
+    let full = fs::metadata(&path).map_or(false, |m| m.len() >= MAX_MONTH_FILE_BYTES);
+    if full {
+        hbb_common::throttled_log!(
+            std::time::Duration::from_secs(3600),
+            warn,
+            "session log: {} reached the size limit, records dropped",
+            path.display()
+        );
+    }
+    full
 }
 
 fn append_record(dir: &Path, value: &Value) -> std::io::Result<()> {
@@ -993,6 +1028,19 @@ mod tests {
         assert_eq!(record["reason_class"], "outdated");
         assert_eq!(record["reason_detail"], "revoked release [core:revoked]");
         assert_eq!(record["failed_rules"], json!(["core:revoked"]));
+    }
+
+    #[test]
+    fn rejected_attempt_clips_peer_chosen_fields() {
+        let long = "x".repeat(100_000);
+        let record = alarm_record(&json!({
+            "typ": 11,
+            "info": json!({"id": &long, "name": &long, "reason": &long}).to_string(),
+        }));
+        assert_eq!(record["peer_id"].as_str().unwrap().len(), MAX_PEER_FIELD_CHARS);
+        assert_eq!(record["peer_name"].as_str().unwrap().len(), MAX_PEER_FIELD_CHARS);
+        assert_eq!(record["reason_detail"].as_str().unwrap().len(), MAX_DETAIL_CHARS);
+        assert_eq!(record["details"].as_str().unwrap().len(), MAX_DETAIL_CHARS);
     }
 
     #[test]

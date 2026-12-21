@@ -3660,7 +3660,15 @@ impl Connection<'_> {
             }
             let posture_mode = crate::clanto::posture::configured_verification_mode();
             if posture_mode != crate::clanto::posture::VerificationMode::None {
+                // Ogni tentativo interroga clanto.it: i rifiuti contano come password sbagliate.
+                let (failure, res) = self.check_failure(0).await;
+                if !res {
+                    self.remember_close_reason("Posture check rejected by failure policy");
+                    self.sent_final_message = true;
+                    return false;
+                }
                 if let Err(rejection) = self.verify_clanto_posture(&lr, posture_mode).await {
+                    self.update_failure(failure, false, 0);
                     hbb_common::throttled_log!(
                         std::time::Duration::from_secs(30),
                         warn,
