@@ -59,7 +59,26 @@ pub const SERVER_PROTECTED_KEYS: &[&str] = &[
     "clanto-forward-camera-device",
     "clanto-enroll-token",
     "clanto-unenroll",
+    "access-mode",
+    "clanto-file-scan-clamd",
+    "clanto-file-scan-max-mb",
+    "clanto-eventlog-enabled",
+    "clanto-syslog-enabled",
+    "clanto-syslog-host",
+    "clanto-syslog-port",
+    "clanto-syslog-protocol",
+    "clanto-syslog-facility",
+    "clanto-syslog-tls-ca",
+    "clanto-syslog-format",
 ];
+
+/// Chiavi che la `strategy` può solo spegnere (`N`): accenderle allargherebbe
+/// ciò che un peer può fare su questo PC o da questo PC.
+fn restrict_only(key: &str) -> bool {
+    key.starts_with("enable-")
+        || key.starts_with("clanto-outgoing-")
+        || matches!(key, "allow-remote-config-modification" | "direct-server")
+}
 
 /// Chiavi che la `strategy` può impostare sempre, anche con il blocco delle
 /// impostazioni: i servizi del forwarding si gestiscono da GPO e da API. Da
@@ -89,8 +108,8 @@ pub fn filter_sysinfo(v: &mut Value) {
 
 pub fn filter_strategy(options: &mut HashMap<String, String>) {
     let locked = !super::settings_lock::user_write_allowed_now();
-    options.retain(|key, _| {
-        let allowed = strategy_may_set(key, locked);
+    options.retain(|key, value| {
+        let allowed = strategy_may_set(key, locked) && (!restrict_only(key) || value == "N");
         if !allowed {
             log::warn!("Server strategy cannot set option {key}");
         }
@@ -135,5 +154,22 @@ mod tests {
         }
         assert!(strategy_may_set("enable-clipboard", false));
         assert!(!strategy_may_set("enable-clipboard", true));
+    }
+
+    #[test]
+    fn strategy_can_only_turn_permissions_off() {
+        let mut options: HashMap<String, String> = [
+            ("enable-terminal", "Y"),
+            ("enable-tunnel", "N"),
+            ("clanto-outgoing-clipboard", "Y"),
+            ("direct-server", "Y"),
+            ("access-mode", "full"),
+            ("clanto-syslog-host", "evil.example.com"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+        filter_strategy(&mut options);
+        assert_eq!(options.keys().collect::<Vec<_>>(), vec!["enable-tunnel"]);
     }
 }
