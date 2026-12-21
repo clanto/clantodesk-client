@@ -706,8 +706,9 @@ Comportamenti di upstream chiusi nel fork; nei porting vanno conservati.
   si convertono in RGBA (`scrap::codec::decoded_size_allowed`); messaggi oltre 256 MiB chiudono
   la connessione; al più 512 forme del cursore in cache. La webcam ricevuta controlla le
   dimensioni di ogni keyframe VP8, anche se il peer non lo segnala come tale.
-- **Terminale**: al più 16 terminali per servizio. Il `service_id` resta un UUID casuale emesso
-  dall'host, senza legame con il controller (limite noto, come upstream).
+- **Terminale**: al più 16 terminali per servizio. Il servizio appartiene al controller che lo
+  ha aperto (ID e, con il login firmato, chiave del dispositivo; `src/clanto/terminal_owner.rs`):
+  un `service_id` di un altro proprietario non riprende le sue shell, si apre un servizio nuovo.
 - **Disinstallazione**: `signed_by_clanto` riconosce solo l'EKU Clanto, non il nome della società.
 
 ## Server nella barra di stato

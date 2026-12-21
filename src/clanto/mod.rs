@@ -28,6 +28,8 @@ pub mod linux_update;
 pub mod managed_config;
 pub mod outgoing;
 pub mod policy;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod terminal_owner;
 pub mod unlock_pin;
 #[cfg(target_os = "linux")]
 pub mod release_sig;

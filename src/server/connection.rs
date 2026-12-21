@@ -7360,6 +7360,15 @@ impl Connection<'_> {
             log::error!("Terminal user token is not set.");
             return;
         };
+        self.terminal_service_id = crate::clanto::terminal_owner::bind(
+            std::mem::take(&mut self.terminal_service_id),
+            &crate::clanto::terminal_owner::owner_of(
+                &self.hash.challenge,
+                &self.lr.my_id,
+                &self.lr.clanto_device_key,
+                &self.lr.clanto_device_sig,
+            ),
+        );
         if self.terminal_service_id.is_empty() {
             self.terminal_service_id = terminal_service::generate_service_id();
         }
