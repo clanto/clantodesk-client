@@ -255,6 +255,16 @@ fn peer_avatar_for(avatar: &str, api: Option<&str>) -> String {
     }
 }
 
+/// Forme del cursore tenute dal controller per l'interfaccia (upstream: nessun tetto). L'id lo
+/// sceglie l'host: oltre il tetto la cache riparte da vuota e le forme si richiedono di nuovo.
+pub const MAX_CURSOR_SHAPES: usize = 512;
+
+pub fn trim_cursor_shapes<V>(shapes: &mut std::collections::HashMap<u64, V>, id: u64) {
+    if shapes.len() >= MAX_CURSOR_SHAPES && !shapes.contains_key(&id) {
+        shapes.clear();
+    }
+}
+
 /// Terminali aperti al più in un servizio di terminale (upstream: nessun tetto). Ognuno è una
 /// shell con un buffer di 1 MB: un controller non può aprirne senza limite.
 pub const MAX_TERMINALS_PER_SERVICE: usize = 16;
@@ -401,6 +411,16 @@ fn check_own_server_configured() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn cursor_shape_cache_is_bounded() {
+        let mut shapes = std::collections::HashMap::new();
+        for id in 0..(super::MAX_CURSOR_SHAPES as u64 * 3) {
+            super::trim_cursor_shapes(&mut shapes, id);
+            shapes.insert(id, ());
+        }
+        assert!(shapes.len() <= super::MAX_CURSOR_SHAPES);
+    }
 
     #[test]
     fn terminal_count_is_capped_per_service() {

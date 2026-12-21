@@ -3043,11 +3043,9 @@ impl<T: InvokeUiSession> Remote<T> {
     /// A shape that decoded, for the UI to ask for again; see `Session::cursor_shapes`.
     #[cfg(feature = "flutter")]
     fn keep_cursor_shape(&self, shape: CursorData) {
-        self.handler
-            .cursor_shapes
-            .write()
-            .unwrap()
-            .insert(shape.id, shape);
+        let mut shapes = self.handler.cursor_shapes.write().unwrap();
+        crate::clanto::config::trim_cursor_shapes(&mut shapes, shape.id);
+        shapes.insert(shape.id, shape);
     }
 
     fn dedupes_cursors(&self) -> bool {
