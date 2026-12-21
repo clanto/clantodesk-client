@@ -3149,8 +3149,13 @@ impl Connection<'_> {
 
     /// Clanto: grant con password e conferma. Verificata la password, la
     /// sessione aspetta il clic invece di autorizzarsi.
+    /// Con il 2FA da chiedere si prosegue verso il codice: l'attesa del clic arriva dopo di esso
+    /// (hook dopo il codice corretto), e il clic resta ignorato finché la password non è segnata.
     fn clanto_grant_click_after_password(&mut self, allow_logon_screen_password: bool) -> bool {
         if !self.clanto_grant_needs_click(allow_logon_screen_password) {
+            return false;
+        }
+        if self.require_2fa.is_some() && !self.is_recent_session(true) && !self.from_switch {
             return false;
         }
         self.clanto_grant_password_ok = true;
@@ -3926,6 +3931,10 @@ impl Connection<'_> {
                             attempt.enroll = tfa.trust_this_device;
                         }
                         raii::AuthedConnID::set_session_2fa(self.session_key());
+                        if self.clanto_grant_click_after_password(false) {
+                            self.awaiting_2fa = false;
+                            return true;
+                        }
                         if !self.send_logon_response_and_keep_alive().await {
                             return false;
                         }
