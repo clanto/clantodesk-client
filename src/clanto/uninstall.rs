@@ -86,6 +86,39 @@ fn batch_path(path: &str) -> Option<String> {
 }
 
 const QUIET: &str = ">nul 2>&1";
+
+/// Vero se il profilo o una cartella di `sub` sotto di esso è un collegamento
+/// (junction, symlink, reparse point): l'utente del profilo potrebbe puntarlo
+/// fuori dal profilo e far cancellare altro a chi disinstalla.
+fn crosses_link(profile: &str, sub: &str) -> bool {
+    let mut path = std::path::PathBuf::from(profile);
+    if is_link(&path) {
+        return true;
+    }
+    for part in sub.split('\\').filter(|p| !p.is_empty()) {
+        path.push(part);
+        if is_link(&path) {
+            hbb_common::log::warn!("Purge skips {}: it is a link", path.display());
+            return true;
+        }
+    }
+    false
+}
+
+fn is_link(path: &std::path::Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    meta.file_type().is_symlink()
+}
 /// Cartelle in cui Flutter (path_provider) salva i dati: CompanyName di
 /// `Runner.rc` attuale e delle versioni precedenti.
 const FLUTTER_COMPANIES: &[&str] = &["Clanto Services srls", "Purslane Ltd", "com.carriez"];
@@ -95,14 +128,24 @@ const FLUTTER_COMPANIES: &[&str] = &["Clanto Services srls", "Purslane Ltd", "co
 /// (`HKLM\Software\Policies\Clanto`) restano: le gestisce l'amministratore.
 fn data_cmds(name: &str, profiles: &[String]) -> String {
     let mut out = String::new();
-    for profile in profiles.iter().filter_map(|p| batch_path(p.trim_end_matches('\\'))) {
-        for dir in [
-            format!("{profile}\\AppData\\Roaming\\{name}"),
-            format!("{profile}\\AppData\\Local\\{name}"),
+    for raw in profiles.iter().map(|p| p.trim_end_matches('\\')) {
+        let Some(profile) = batch_path(raw) else {
+            continue;
+        };
+        for sub in [
+            format!("AppData\\Roaming\\{name}"),
+            format!("AppData\\Local\\{name}"),
         ] {
+            if crosses_link(raw, &sub) {
+                continue;
+            }
+            let dir = format!("{profile}\\{sub}");
             out += &format!("if exist \"{dir}\" rd /s /q \"{dir}\" {QUIET}\n");
         }
         for company in FLUTTER_COMPANIES {
+            if crosses_link(raw, &format!("AppData\\Roaming\\{company}\\{name}")) {
+                continue;
+            }
             let parent = format!("{profile}\\AppData\\Roaming\\{company}");
             out += &format!("if exist \"{parent}\\{name}\" rd /s /q \"{parent}\\{name}\" {QUIET}\n");
             // Solo se vuota: altri programmi possono usare la stessa cartella.
@@ -321,6 +364,21 @@ pub fn purge_now(args: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn purge_skips_folders_reached_through_a_link() {
+        let base = std::env::temp_dir().join(format!("clanto-purge-{}", std::process::id()));
+        let profile = base.join("profile");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(profile.join("AppData")).unwrap();
+        std::fs::create_dir_all(outside.join("ClantoDesk")).unwrap();
+        std::os::unix::fs::symlink(&outside, profile.join("AppData").join("Roaming")).unwrap();
+        let profile = profile.to_string_lossy().into_owned();
+        assert!(crosses_link(&profile, r"AppData\Roaming\ClantoDesk"));
+        assert!(!crosses_link(&profile, r"AppData\Local\ClantoDesk"));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
