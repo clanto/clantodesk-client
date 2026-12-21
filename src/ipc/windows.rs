@@ -69,6 +69,81 @@ pub(super) fn listener_security_attributes() -> io::Result<SecurityAttributes> {
     SecurityAttributes::from_sddl(&sddl)
 }
 
+/// Clanto: pipe of the connection manager (`_cm`). Only SYSTEM and the user that
+/// runs the CM may open or create instances: no other account can talk to the CM
+/// or squat the name with a more permissive pipe.
+pub(super) fn cm_listener_security_attributes() -> io::Result<SecurityAttributes> {
+    let owner = platform::current_process_user_sid_string()
+        .map_err(|err| io::Error::new(io::ErrorKind::Other, err))?;
+    let sddl = format!("O:{owner}D:P(A;;GA;;;SY)(A;;GA;;;{owner})");
+    SecurityAttributes::from_sddl(&sddl)
+}
+
+/// Clanto: the server process authorizes sessions on the CM's word (`Authorize`),
+/// so the CM pipe must belong to our executable in our session, with a DACL that
+/// gives nobody else more than client access.
+pub(super) async fn connect_cm(path: &str) -> ResultType<ConnectionClient> {
+    let client = loop {
+        match open_pipe(path) {
+            Ok(client) => break client,
+            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY.0 as i32) => {
+                sleep(PIPE_BUSY_RETRY).await;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
+    if let Err(error) = ensure_cm_server(&client) {
+        hbb_common::throttled_log!(
+            AUTH_LOG_INTERVAL,
+            warn,
+            "Rejected untrusted connection manager at '{}': {}",
+            path,
+            error
+        );
+        return Err(error);
+    }
+    Ok(client)
+}
+
+fn ensure_cm_server(client: &ConnectionClient) -> ResultType<()> {
+    let pipe = HANDLE(client.as_raw_handle());
+    let mut pid = 0;
+    unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) }
+        .context("Failed to resolve CM process")?;
+    if pid == 0 {
+        bail!("CM process is unavailable");
+    }
+    let mut session = 0;
+    unsafe { GetNamedPipeServerSessionId(pipe, &mut session) }
+        .context("Failed to resolve CM session")?;
+    if platform::get_current_process_session_id() != Some(session) {
+        bail!("CM belongs to a different session");
+    }
+    super::ipc_auth::ensure_peer_executable_matches_current_by_pid_opt(Some(pid), "")?;
+    let mut owner = PSID::default();
+    let mut dacl = std::ptr::null_mut();
+    let mut descriptor = PSECURITY_DESCRIPTOR::default();
+    unsafe {
+        GetSecurityInfo(
+            pipe,
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            Some(&mut owner),
+            None,
+            Some(&mut dacl),
+            None,
+            Some(&mut descriptor),
+        )
+        .ok()
+        .context("Failed to read CM security descriptor")?;
+    }
+    let _descriptor = LocalAllocation(descriptor.0);
+    if owner.0.is_null() || dacl.is_null() {
+        bail!("CM pipe has no owner or restricted DACL");
+    }
+    ensure_restricted_dacl(dacl, owner)
+}
+
 fn open_pipe(path: &str) -> io::Result<ConnectionClient> {
     let file = OpenOptions::new()
         .access_mode(CLIENT_ACCESS)

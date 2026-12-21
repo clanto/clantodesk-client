@@ -780,6 +780,8 @@ pub async fn new_listener(postfix: &str) -> ResultType<Incoming> {
         {
             if postfix == "_portable_service" {
                 portable_service_listener_security_attributes()
+            } else if postfix == "_cm" {
+                ipc_windows::cm_listener_security_attributes()
             } else if is_windows_main_or_service_ipc(postfix) {
                 ipc_windows::listener_security_attributes()
             } else {
@@ -796,7 +798,10 @@ pub async fn new_listener(postfix: &str) -> ResultType<Incoming> {
         Err(err) => {
             log::error!("Failed to set ipc{} security: {}", postfix, err);
             #[cfg(windows)]
-            if postfix == "_portable_service" || is_windows_main_or_service_ipc(postfix) {
+            if postfix == "_portable_service"
+                || postfix == "_cm"
+                || is_windows_main_or_service_ipc(postfix)
+            {
                 // Protected endpoints must not start with default ACLs.
                 return Err(err.into());
             }
@@ -1688,6 +1693,12 @@ fn user_main_ipc_server_uid() -> ResultType<u32> {
 }
 
 pub async fn connect(ms_timeout: u64, postfix: &str) -> ResultType<ConnectionTmpl<ConnClient>> {
+    #[cfg(windows)]
+    if postfix == "_cm" {
+        return Ok(ConnectionTmpl::new(
+            timeout(ms_timeout, ipc_windows::connect_cm(&Config::ipc_path(postfix))).await??,
+        ));
+    }
     #[cfg(windows)]
     if is_windows_main_or_service_ipc(postfix) {
         return Ok(ConnectionTmpl::new(

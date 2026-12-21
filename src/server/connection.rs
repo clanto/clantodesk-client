@@ -851,6 +851,9 @@ impl Connection<'_> {
                         ipc::Data::Authorize if !conn.clanto_grant_click_allowed() => {
                             log::warn!("#{} click ignored: the session grant password is not verified yet", conn.inner.id());
                         }
+                        ipc::Data::Authorize if !conn.clanto_click_allowed() => {
+                            log::warn!("#{} click ignored: approve-mode is password", conn.inner.id());
+                        }
                         ipc::Data::Authorize => {
                             if let Some(grant) = conn.clanto_grant.as_ref() {
                                 crate::clanto::session_grant::consent(grant, "granted");
@@ -3156,6 +3159,13 @@ impl Connection<'_> {
     }
 
     /// Clanto: se il grant chiede la password, il clic vale solo dopo di essa.
+    /// Clanto: con `approve-mode=password` un `Authorize` del CM non autorizza,
+    /// salvo il clic che il grant chiede dopo la password.
+    fn clanto_click_allowed(&self) -> bool {
+        password::approve_mode() != ApproveMode::Password
+            || self.clanto_grant.as_ref().map_or(false, |g| g.needs.confirm)
+    }
+
     fn clanto_grant_click_allowed(&self) -> bool {
         self.clanto_grant
             .as_ref()
