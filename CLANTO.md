@@ -677,6 +677,33 @@ Comportamenti di upstream chiusi nel fork; nei porting vanno conservati.
 - **`--purge`**: salta le cartelle dei profili raggiunte tramite junction, symlink o reparse point.
 - **Aggiornamento Windows**: con server fissati al build `--update` non legge il `custom.txt`
   preparato in `ProgramData\RustDesk\RustDeskCustomClientStaging`.
+- **Finestra di gestione (CM) su Windows**: la pipe `_cm` ha una DACL ristretta a SYSTEM e
+  all'utente della sessione, e il `--server` vi si collega solo se il server della pipe è nella
+  stessa sessione e usa lo stesso eseguibile (`connect_cm`). Con `approve-mode=password` un
+  `Authorize` dal CM è ignorato, salvo un grant che chiede la conferma.
+- **IPC principale**: un `SyncConfig` completo, il proxy Socks e il `salt` della password non si
+  scrivono dall'IPC sotto il blocco delle impostazioni (`settings_lock::ipc_write_refusal`); su
+  Windows il `SyncConfig` in scrittura è sempre rifiutato. Il servizio Windows consegna chiave
+  privata dell'host e hash della password solo a peer IPC SYSTEM o elevati.
+- **IPC Unix**: il client accetta un socket del proprio utente solo se il server è lo stesso
+  utente o root.
+- **Bundle macOS**: il LaunchDaemon (`--service` da root) riporta il proprio bundle a
+  `root:wheel` senza scrittura per gruppo e altri prima di verificarne la firma
+  (`harden_own_bundle_owner`), anche dopo un aggiornamento fatto dall'interfaccia.
+- **Challenge del login**: 32 caratteri invece di 6 (`login_challenge()`), perché è l'anti-replay
+  di controller fidati, profili per ID, grant e postura.
+- **Postura**: ogni rifiuto conta come una password sbagliata per l'IP, quindi un peer non fa
+  interrogare `clanto.it` senza limite.
+- **Report sessioni**: ID e nome del peer tagliati a 128 caratteri, dettagli a 1024; il file del
+  mese non cresce oltre 64 MiB (i record successivi si scartano, la catena resta integra).
+  L'export CSV antepone `'` alle celle che iniziano con `= + - @`, tab o CR.
+- **Controller verso host malevolo**: frame decodificati oltre 16384 di lato o 8192² pixel non
+  si convertono in RGBA (`scrap::codec::decoded_size_allowed`); messaggi oltre 256 MiB chiudono
+  la connessione; al più 512 forme del cursore in cache. La webcam ricevuta controlla le
+  dimensioni di ogni keyframe VP8, anche se il peer non lo segnala come tale.
+- **Terminale**: al più 16 terminali per servizio. Il `service_id` resta un UUID casuale emesso
+  dall'host, senza legame con il controller (limite noto, come upstream).
+- **Disinstallazione**: `signed_by_clanto` riconosce solo l'EKU Clanto, non il nome della società.
 
 ## Server nella barra di stato
 
