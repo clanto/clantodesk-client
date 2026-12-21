@@ -219,7 +219,13 @@ String clantoSessionRecordsCsv(
   required String Function(DateTime?) formatDate,
   required String Function(String) translate,
 }) {
-  String quote(String value) => '"${value.replaceAll('"', '""')}"';
+  // Nome e ID li dichiara il peer, anche non autenticato: una cella che inizia come una
+  // formula diventa testo nel foglio di calcolo.
+  String quote(String value) {
+    final formula = value.length > 1 && '=+-@\t\r'.contains(value[0]);
+    final text = formula ? "'$value" : value;
+    return '"${text.replaceAll('"', '""')}"';
+  }
   final rows = <List<String>>[
     [
       'Started at',

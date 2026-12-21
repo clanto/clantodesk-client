@@ -108,6 +108,22 @@ void main() {
     expect(parsed.single.closeReason, 'revoked release [core:revoked]');
   });
 
+  test('exports peer-chosen formulas as text', () {
+    final parsed = clantoParseSessionRecords(
+      '[{"record_type":"rejected_attempt","peer_id":"@SUM(A1)",'
+      '"peer_name":"=HYPERLINK(\\"x\\")"}]',
+    );
+    final csv = clantoSessionRecordsCsv(
+      parsed,
+      formatDate: (_) => '-',
+      translate: (value) => value,
+    );
+
+    expect(csv, contains('"\'=HYPERLINK(""x"")"'));
+    expect(csv, contains('"\'@SUM(A1)"'));
+    expect(csv, isNot(contains('"=HYPERLINK')));
+  });
+
   test('exports only filtered session records as CSV', () {
     final filtered = clantoFilterSessionRecords(
       records,
