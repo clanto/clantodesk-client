@@ -401,7 +401,8 @@ impl Client {
                     return Err(err);
                 }
             }
-            Ok(x) => {
+            Ok(mut x) => {
+                x.0 .0.set_max_packet_length(crate::clanto::config::MAX_CONTROLLER_MESSAGE);
                 // Set x.2 to true only in the connect() function to indicate that direct_failures needs to be updated; everywhere else it should be set to false.
                 if x.2 {
                     let direct_failures = interface.get_lch().read().unwrap().direct_failures;

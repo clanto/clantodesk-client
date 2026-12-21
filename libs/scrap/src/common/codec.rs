@@ -728,6 +728,8 @@ impl Decoder {
         }
         if last_frame.is_null() {
             Ok(false)
+        } else if !decoded_size_allowed(last_frame.width(), last_frame.height()) {
+            Ok(false)
         } else {
             *chroma = Some(last_frame.chroma());
             last_frame.to(rgb);
@@ -754,6 +756,8 @@ impl Decoder {
             last_frame = frame;
         }
         if last_frame.is_null() {
+            Ok(false)
+        } else if !decoded_size_allowed(last_frame.width(), last_frame.height()) {
             Ok(false)
         } else {
             *chroma = Some(last_frame.chroma());
@@ -1154,4 +1158,10 @@ pub fn test_av1() {
             );
         });
     });
+}
+
+/// Clanto: tetto alle dimensioni di un frame ricevuto prima della conversione RGBA, perché un
+/// host malevolo non esaurisca la memoria del controller (lato fino a 16384, area fino a 8192²).
+pub fn decoded_size_allowed(w: usize, h: usize) -> bool {
+    w <= 16384 && h <= 16384 && w * h <= 8192 * 8192
 }

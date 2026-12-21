@@ -385,6 +385,9 @@ impl HwRamDecoderImage<'_> {
         let frame = self.frame;
         let width = frame.width;
         let height = frame.height;
+        if !crate::codec::decoded_size_allowed(width as _, height as _) {
+            hbb_common::bail!("decoded frame too large: {width}x{height}");
+        }
         rgb.w = width as _;
         rgb.h = height as _;
         let dst_align = rgb.align();

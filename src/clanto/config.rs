@@ -255,6 +255,10 @@ fn peer_avatar_for(avatar: &str, api: Option<&str>) -> String {
     }
 }
 
+/// Messaggio più grande che il controller accetta dall'host (upstream: 1 GiB). Copre frame,
+/// blocchi di file e appunti con immagini; oltre, un host malevolo esaurirebbe la memoria.
+pub const MAX_CONTROLLER_MESSAGE: usize = 256 * 1024 * 1024;
+
 /// Lo scambio di ruoli fa partire su questo PC una connessione verso l'ID che
 /// il controller ha dichiarato: serve almeno il controllo della tastiera (niente
 /// sola visione, né profilo `view`) e un ID senza server esterno.
@@ -372,6 +376,14 @@ fn check_own_server_configured() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn oversized_remote_frames_are_not_converted() {
+        assert!(scrap::codec::decoded_size_allowed(7680, 4320));
+        assert!(scrap::codec::decoded_size_allowed(16384, 2160));
+        assert!(!scrap::codec::decoded_size_allowed(16384, 16384));
+        assert!(!scrap::codec::decoded_size_allowed(20000, 100));
+    }
 
     #[test]
     fn build_server_is_recognized_without_port() {
