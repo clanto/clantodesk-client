@@ -15,6 +15,20 @@ pub(super) async fn verified_main(ms_timeout: u64, target: u32) -> ResultType<Co
     Ok(connection)
 }
 
+/// Un socket IPC del proprio utente può servirlo solo lo stesso utente o root: un altro utente
+/// che lo crea per primo non riceve password, opzioni o comandi.
+pub(super) fn verify_server_uid(connection: &Connection) -> ResultType<()> {
+    ensure!(
+        server_uid_allowed(connection.peer_uid(), unsafe { hbb_common::libc::geteuid() }),
+        "Unexpected IPC server UID"
+    );
+    Ok(())
+}
+
+fn server_uid_allowed(peer: Option<u32>, own: u32) -> bool {
+    matches!(peer, Some(uid) if uid == own || uid == 0)
+}
+
 fn verify_main_peer(connection: &Connection, target: u32) -> ResultType<()> {
     ensure!(
         connection.peer_uid() == Some(target),
@@ -52,6 +66,14 @@ mod tests {
         process::{Child, Command},
     };
     use std::{env, fs, os::unix::fs::DirBuilderExt, path::Path, process::Stdio};
+
+    #[test]
+    fn ipc_server_of_another_user_is_rejected() {
+        assert!(server_uid_allowed(Some(501), 501));
+        assert!(server_uid_allowed(Some(0), 501));
+        assert!(!server_uid_allowed(Some(502), 501));
+        assert!(!server_uid_allowed(None, 501));
+    }
 
     const ROLE: &str = "RUSTDESK_TEST_SYNC_PEER";
     const TEST_TIMEOUT_MS: u64 = 10_000;

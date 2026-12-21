@@ -1750,7 +1750,9 @@ pub async fn connect(ms_timeout: u64, postfix: &str) -> ResultType<ConnectionTmp
             return unix_credentials::verified_main(ms_timeout, uid).await;
         }
         let path = Config::ipc_path(postfix);
-        return connect_with_path(ms_timeout, &path).await;
+        let conn = connect_with_path(ms_timeout, &path).await?;
+        unix_credentials::verify_server_uid(&conn)?;
+        return Ok(conn);
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
