@@ -258,6 +258,13 @@ fn peer_avatar_for(avatar: &str, api: Option<&str>) -> String {
 /// Lo scambio di ruoli fa partire su questo PC una connessione verso l'ID che
 /// il controller ha dichiarato: serve almeno il controllo della tastiera (niente
 /// sola visione, né profilo `view`) e un ID senza server esterno.
+/// Upstream verifica le credenziali di sistema del terminale prima della password
+/// o del clic: chiunque raggiunga l'host potrebbe provarle. Nel fork si verificano
+/// solo dopo l'autorizzazione ClantoDesk.
+pub const fn os_login_before_authorization() -> bool {
+    false
+}
+
 pub fn switch_sides_allowed(keyboard: bool, peer_id: &str) -> bool {
     let allowed = keyboard && !peer_id.is_empty() && !peer_id.contains('@');
     if !allowed {
