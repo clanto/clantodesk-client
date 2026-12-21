@@ -255,6 +255,13 @@ fn peer_avatar_for(avatar: &str, api: Option<&str>) -> String {
     }
 }
 
+/// `challenge` del messaggio `Hash` (upstream: 6 caratteri, 30 bit). È l'anti-replay delle
+/// firme Clanto nel login (controller fidati, profili per ID, grant, postura): 32 caratteri
+/// dello stesso alfabeto, 160 bit. Il controller la usa così com'è, di qualunque lunghezza.
+pub fn login_challenge() -> String {
+    Config::get_auto_password(32)
+}
+
 /// Messaggio più grande che il controller accetta dall'host (upstream: 1 GiB). Copre frame,
 /// blocchi di file e appunti con immagini; oltre, un host malevolo esaurirebbe la memoria.
 pub const MAX_CONTROLLER_MESSAGE: usize = 256 * 1024 * 1024;
@@ -376,6 +383,13 @@ fn check_own_server_configured() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn login_challenge_has_160_bits() {
+        let a = super::login_challenge();
+        assert_eq!(a.len(), 32);
+        assert_ne!(a, super::login_challenge());
+    }
 
     #[test]
     fn oversized_remote_frames_are_not_converted() {
