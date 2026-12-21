@@ -2494,6 +2494,13 @@ pub fn main_get_unlock_pin() -> SyncReturn<String> {
     SyncReturn(get_unlock_pin())
 }
 
+pub fn main_check_unlock_pin(pin: String) -> SyncReturn<bool> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    return SyncReturn(false);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    SyncReturn(crate::clanto::unlock_pin::check(pin))
+}
+
 pub fn main_set_unlock_pin(pin: String) -> SyncReturn<String> {
     if !crate::clanto::settings_lock::user_write_allowed_now() {
         return SyncReturn(crate::clanto::settings_lock::MANAGED_SETTINGS_MESSAGE.to_owned());

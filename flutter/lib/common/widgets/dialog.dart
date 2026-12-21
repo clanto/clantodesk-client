@@ -2773,7 +2773,8 @@ void checkUnlockPinDialog(String correctPin, Function() passCallback) {
   gFFI.dialogManager.show((setState, close, context) {
     submit() async {
       final pin = controller.text.trim();
-      if (correctPin != pin) {
+      // Clanto: verifica il servizio, l'interfaccia non conosce il PIN.
+      if (!bind.mainCheckUnlockPin(pin: pin)) {
         setState(() {
           errorText = translate('Wrong PIN');
         });

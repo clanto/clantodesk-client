@@ -1828,6 +1828,10 @@ class RustdeskImpl {
     throw UnimplementedError("mainGetUnlockPin");
   }
 
+  bool mainCheckUnlockPin({required String pin, dynamic hint}) {
+    throw UnimplementedError("mainCheckUnlockPin");
+  }
+
   String mainSetUnlockPin({required String pin, dynamic hint}) {
     throw UnimplementedError("mainSetUnlockPin");
   }

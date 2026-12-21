@@ -685,6 +685,11 @@ Comportamenti di upstream chiusi nel fork; nei porting vanno conservati.
   scrivono dall'IPC sotto il blocco delle impostazioni (`settings_lock::ipc_write_refusal`); su
   Windows il `SyncConfig` in scrittura è sempre rifiutato. Il servizio Windows consegna chiave
   privata dell'host e hash della password solo a peer IPC SYSTEM o elevati.
+- **PIN di sblocco**: lo verifica il servizio (`src/clanto/unlock_pin.rs`, `mainCheckUnlockPin`);
+  all'interfaccia arriva solo un marcatore «impostato», e su Windows il `SyncConfig` verso peer
+  non privilegiati non lo porta. Cinque errori bloccano per 60 s, poi il blocco raddoppia fino a
+  un'ora. Su macOS e Linux non è verificato che i file di configurazione che contengono il PIN
+  siano illeggibili dall'utente della sessione.
 - **IPC Unix**: il client accetta un socket del proprio utente solo se il server è lo stesso
   utente o root.
 - **Bundle macOS**: il LaunchDaemon (`--service` da root) riporta il proprio bundle a

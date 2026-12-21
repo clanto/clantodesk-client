@@ -1844,6 +1844,10 @@ pub fn set_unlock_pin(pin: String) -> String {
     if !crate::clanto::settings_lock::user_write_allowed_now() {
         return crate::clanto::settings_lock::MANAGED_SETTINGS_MESSAGE.to_owned();
     }
+    // Il dialogo propone il marcatore al posto del PIN: confermarlo non cambia nulla.
+    if crate::clanto::unlock_pin::is_marker(&pin) {
+        return String::default();
+    }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     return String::default();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

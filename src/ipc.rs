@@ -1111,7 +1111,7 @@ async fn handle(data: Data, stream: &mut Connection) {
                 } else if name == "voice-call-input" {
                     value = crate::audio_service::get_voice_call_input_device();
                 } else if name == "unlock-pin" {
-                    value = Some(Config::get_unlock_pin());
+                    value = Some(crate::clanto::unlock_pin::masked(Config::get_unlock_pin()));
                 } else if let Some(range) = name.strip_prefix("clanto-session-report:") {
                     let mut values = range.split(':');
                     let from_ms = values.next().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -1206,6 +1206,7 @@ async fn handle(data: Data, stream: &mut Connection) {
                         crate::clanto::enrollment::on_ipc_set(&name, &value, ipc_peer_is_root(stream))
                     })
                     .or_else(|| crate::clanto::device_report::on_ipc_set(&name))
+                    .or_else(|| crate::clanto::unlock_pin::on_ipc_set(&name, &value))
                 {
                     let ack = if ok { "Y" } else { "N" }.to_owned();
                     allow_err!(stream.send(&Data::Config((name.clone(), Some(ack)))).await);
@@ -1318,6 +1319,7 @@ async fn handle(data: Data, stream: &mut Connection) {
             let config = if ipc_peer_gets_machine_secrets(stream) {
                 Config::get()
             } else {
+                config2 = crate::clanto::unlock_pin::without_pin(config2);
                 crate::clanto::config::without_machine_secrets(Config::get())
             };
             allow_err!(
@@ -2152,10 +2154,12 @@ pub fn set_unlock_pin(v: String, translate: bool) -> ResultType<()> {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn get_unlock_pin() -> String {
     if let Ok(Some(v)) = get_config("unlock-pin") {
-        Config::set_unlock_pin(&v);
+        if !crate::clanto::unlock_pin::is_marker(&v) {
+            Config::set_unlock_pin(&v);
+        }
         v
     } else {
-        Config::get_unlock_pin()
+        crate::clanto::unlock_pin::masked(Config::get_unlock_pin())
     }
 }
 

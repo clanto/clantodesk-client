@@ -28,6 +28,7 @@ pub mod linux_update;
 pub mod managed_config;
 pub mod outgoing;
 pub mod policy;
+pub mod unlock_pin;
 #[cfg(target_os = "linux")]
 pub mod release_sig;
 pub mod posture;
