@@ -3232,6 +3232,8 @@ impl Connection<'_> {
             self.restart &= grant.allows("control");
             self.terminal_permission &= grant.allows("control");
             self.tunnel &= grant.allows("control");
+            self.clanto_forward_profile &= grant.allows("control");
+            self.clanto_camera_profile &= grant.allows("control");
             self.file &= grant.allows("file");
             self.clipboard &= grant.allows("clipboard");
             self.recording &= grant.allows("record");
