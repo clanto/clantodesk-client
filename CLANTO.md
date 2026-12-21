@@ -443,7 +443,9 @@ esplicita prima di salvare `0`, e il controllo rispetta il relativo blocco ammin
 dei peer: limitare la conservazione allo stretto necessario e proteggere l'accesso alle impostazioni.
 
 **Integrità.** Ogni riga porta `_seq` (progressivo), `_prev` (impronta della riga precedente) e
-`_hash` (SHA-256 di `_prev` e del record senza `_hash`). `report_json()` rilegge i file in ordine e
+`_hash` (SHA-256 di `_prev` e del record senza `_hash`). Dopo ogni record l'host emette l'evento
+di audit 61190 con `seq` e `hash`: la copia in Event Log o SIEM fa da ancora esterna, e una catena
+riscritta non coincide più con gli hash già consegnati. `report_json()` rilegge i file in ordine e
 verifica la catena: ogni record arriva alla UI con `integrity` = `ok` o `broken` (assente per le
 righe scritte prima della catena), e il report mostra un pallino verde, rosso o grigio. Una riga
 modificata, tolta, spostata o illeggibile rompe la catena da quel punto; il primo record rimasto
@@ -517,6 +519,7 @@ riassegnare mai un ID, neppure dopo la rimozione di un evento.
 | 61163 | Incoming file blocked by extension | 4 (warning) | 7 |
 | 61164 | Incoming file scanned clean | 6 (informational) | 3 |
 | 61180 | ClantoDesk binary tampered (not signed by Clanto) | 2 (critical) | 8 |
+| 61190 | Session report chain anchor (`clanto_session_log_anchor`, `seq` e `hash`) | 6 (informational) | 3 |
 | 61170 | Forwarding channel opened (`clanto_forward_opened`) | 5 (notice) | 5 |
 | 61171 | Forwarding channel denied (`clanto_forward_denied`) | 4 (warning) | 7 |
 | 61172 | Forwarding listener opened (`clanto_forward_listen`) | 5 (notice) | 5 |
@@ -625,7 +628,9 @@ come fine giornata, fasce a cavallo della mezzanotte, `none` per nessuna fascia.
 Valore non valido = ogni connessione rifiutata (fail-closed). Logica in
 `src/clanto/access_hours.rs`, nello stesso hook del login di 2FA e policy
 (`crate::clanto::login_block()`), quindi vale per ogni modalità d'accesso, approvazione compresa.
-Il controller riceve `clanto_access_hours_error` tradotto dall'host. Chiave protetta dalla
+Il controller riceve `clanto_access_hours_error` tradotto dall'host. Una sessione già aperta si
+chiude con lo stesso messaggio entro 30 secondi dalla fine della fascia
+(`access_hours::session_block()`, nel timer di `connection.rs`). Chiave protetta dalla
 `strategy` del server. Le impostazioni mostrano una fascia per giorno; un valore più ricco
 (per esempio da GPO) si modifica come testo.
 
@@ -658,6 +663,20 @@ Comportamenti di upstream chiusi nel fork; nei porting vanno conservati.
   richieste di contenuto dei file dall'host, non solo i messaggi iniziali.
 - **Avatar del controller**: l'host mostra solo avatar `data:image` o URL HTTPS del proprio
   api-server; prima del login non scarica indirizzi scelti dal peer.
+- **Terminale con login di sistema**: le credenziali del sistema operativo si verificano solo
+  dopo password o clic (`os_login_before_authorization()`), non prima: chi raggiunge l'host non
+  può provarle senza essere autorizzato.
+- **Grant e forwarding**: un grant senza `control` spegne anche forwarding e webcam.
+- **File**: un `Rename` verso un'estensione bloccata è rifiutato; con la scansione attiva non si
+  rinomina un `.download` (né si crea un nome `.download`). Con `clanto-file-scan=block` il
+  copia/incolla di file verso l'host è rifiutato, perché non passa dalla scansione; con `warn`
+  genera l'evento «non scansionabile».
+- **Stampa remota e screenshot** (controller): un job di stampa oltre 256 MiB è annullato; uno
+  screenshot che l'host manda senza richiesta è ignorato.
+- **`--import-config`**: solo da amministratore, e mai attraverso un collegamento (file o cartella).
+- **`--purge`**: salta le cartelle dei profili raggiunte tramite junction, symlink o reparse point.
+- **Aggiornamento Windows**: con server fissati al build `--update` non legge il `custom.txt`
+  preparato in `ProgramData\RustDesk\RustDeskCustomClientStaging`.
 
 ## Server nella barra di stato
 
@@ -685,7 +704,9 @@ per i test), e l'iscrizione vale solo per l'api-server su cui è stata fatta.
   amministratore (Windows elevata, root su macOS e Linux) o con il PC già iscritto. Il codice
   cambia ogni 30 secondi; l'amministratore del tenant lo rivendica dal pannello e chi è davanti al
   PC conferma. Con `clanto-lock-settings` attivo si iscrive solo con il token della GPO.
-- **Scollegamento** solo dal pannello (revoca → `403 revoked` → il PC cancella l'iscrizione) o
+- **Scollegamento** solo dal pannello (revoca → `403 revoked` con `revocation` firmata dal tenant,
+  payload `{"type":"device_revoked","tenant_id","device_id"}` → il PC cancella l'iscrizione; una
+  revoca non firmata è ignorata) o
   con il criterio `clanto-unenroll=Y`. Togliere il criterio del token non scollega.
 - Le richieste del dispositivo sono firmate con la chiave Ed25519 del rendezvous
   (`Authorization: ClantoDevice <device_id>:<ts>:<firma>`). Stato in
@@ -750,7 +771,9 @@ anello di aggiornamento si verificano con queste chiavi.
 ### Comandi dal server
 
 `src/clanto/device_commands.rs`: long-poll firmato su `GET /device/commands`. Ogni comando deve
-essere firmato dal tenant, destinato a questo PC e non scaduto. Tipi: `update_now`,
+essere firmato dal tenant, destinato a questo PC e con `expires_at` entro 7 giorni (senza
+scadenza è rifiutato). Gli `id` eseguiti restano in `clanto-command-ids.json` fino alla scadenza:
+un comando rigiocato, anche dopo un riavvio, non si esegue di nuovo. Tipi: `update_now`,
 `resync_policy`, `resync_sysinfo`, `close_session`, `collect_logs`, `block_sessions` (chiude anche
 le sessioni aperte), `unblock_sessions`. Esito con `POST /device/commands/{id}/result`.
 
@@ -782,7 +805,9 @@ sull'host**. Hook in `src/clanto/server_sync.rs`:
   dall'amministratore (`preset-device-name`, `preset-device-username`) partono sempre.
 - **In entrata** la `strategy` non può mai scrivere le chiavi di `SERVER_PROTECTED_KEYS` (2FA,
   allowlist, controller fidati, postura, filigrane, blocco impostazioni, conservazione dei report,
-  policy dei file). Con `clanto-lock-settings` attivo viene ignorata, salvo le chiavi di
+  policy dei file, `access-mode`, motore di scansione, syslog ed Event Log). Le chiavi `enable-*`,
+  `clanto-outgoing-*`, `allow-remote-config-modification` e `direct-server` le può solo
+  spegnere (`N`). Con `clanto-lock-settings` attivo viene ignorata, salvo le chiavi di
   `SERVER_MANAGED_KEYS`: i servizi del forwarding (`clanto-forward-services-host`, `-controller`)
   si impostano sempre da GPO e da API. Se la GPO imposta la stessa chiave vale la GPO
   (`OVERWRITE_SETTINGS`); da soli non aprono nulla senza `clanto-forward-enabled`, che resta
@@ -1263,8 +1288,8 @@ Identità di firma fissata al build e verificata con API native (niente PowerShe
   automatica, metodo di verifica, `approve-mode`, whitelist ID e IP, permessi per ID, controller
   fidati, 2FA, fasce orarie, PC protetto e filigrana del controller, bypass della postura, porte
   inoltrate, direzione ed estensioni dei file, syslog ed Event Log, giorni dei report, filigrana
-  dell'host, accesso diretto e porta. Le sessioni già aperte tengono le regole con cui sono entrate
-  (anche le fasce orarie non chiudono una sessione in corso).
+  dell'host, accesso diretto e porta. Le sessioni già aperte tengono le regole con cui sono entrate,
+  tranne le fasce orarie, che le chiudono entro 30 secondi dalla fine della fascia.
 - **Corretti in questa versione:** la scansione dei file (`clanto-file-scan`, ClamAV, dimensione
   massima) era letta dal processo `--cm` con la configurazione del suo avvio: ora la rilegge dal
   `--server` a ogni trasferimento. Riabilitare appunti o file in uscita
