@@ -12,7 +12,7 @@
 //! - Solo HTTPS (loopback ammesso per i test).
 //! - Le richieste del dispositivo sono firmate con la chiave Ed25519 del
 //!   rendezvous; il server risponde `403 revoked` a un dispositivo revocato e
-//!   il PC cancella l'iscrizione.
+//!   il PC cancella l'iscrizione solo se la revoca è firmata dal tenant.
 //! - Lo stato vive nella configurazione del servizio: la UI lo legge via IPC.
 
 use hbb_common::{
@@ -296,12 +296,39 @@ pub fn observe_response(status: u16, body: &str) {
                 log::warn!("api-server clock offset {offset}s");
             }
         }
-        (403, Some((code, _))) if code == "revoked" => {
-            log::warn!("device revoked by the tenant");
-            clear();
+        (403, Some((code, v))) if code == "revoked" => {
+            if revocation_signed(&v) {
+                log::warn!("device revoked by the tenant");
+                clear();
+            } else {
+                log::warn!("unsigned device revocation ignored");
+            }
         }
         _ => {}
     }
+}
+
+/// La revoca cancella iscrizione e criteri: vale solo firmata dal tenant per
+/// questo PC (`revocation` = `{"payload","signature"}`, payload
+/// `{"type":"device_revoked","tenant_id","device_id"}`).
+fn revocation_signed(v: &Value) -> bool {
+    let Some(e) = current() else {
+        return false;
+    };
+    let Some(signed) = v
+        .get("revocation")
+        .and_then(|r| serde_json::from_value::<super::tenant_keys::Signed>(r.clone()).ok())
+    else {
+        return false;
+    };
+    let Ok(payload) = super::tenant_keys::verify(&signed, None) else {
+        return false;
+    };
+    serde_json::from_slice::<Value>(&payload).map_or(false, |p| {
+        p.get("type").and_then(Value::as_str) == Some("device_revoked")
+            && p.get("tenant_id").and_then(Value::as_str) == Some(e.tenant_id.as_str())
+            && p.get("device_id").and_then(Value::as_str) == Some(e.device_id.as_str())
+    })
 }
 
 /// POST firmato. Errore per ogni stato diverso da 2xx.

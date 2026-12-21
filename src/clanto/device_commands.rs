@@ -5,7 +5,9 @@
 //! `GET /device/commands`, `POST /device/commands/{id}/result`).
 //!
 //! - Long-poll firmato; consegna almeno una volta, il PC scarta gli `id` già
-//!   eseguiti.
+//!   eseguiti, salvati su disco fino alla scadenza del comando: un comando
+//!   rigiocato dopo un riavvio non si esegue una seconda volta.
+//! - Ogni comando deve avere `expires_at`, al più 7 giorni avanti.
 //! - Ogni comando arriva firmato dal tenant (`{"payload","signature"}`): un
 //!   comando non firmato, per un altro PC o scaduto non si esegue.
 //! - Tipi: `update_now`, `resync_policy`, `resync_sysinfo`, `close_session`,
@@ -13,7 +15,7 @@
 //!   `unsupported`.
 
 use super::{device_api, enrollment, tenant_keys};
-use hbb_common::{log, tokio};
+use hbb_common::{config::Config, log, tokio};
 use serde_derive::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -27,6 +29,8 @@ const MIN_EMPTY_INTERVAL: Duration = Duration::from_secs(5);
 const MAX_BACKOFF: Duration = Duration::from_secs(300);
 const NOT_ENROLLED_SLEEP: Duration = Duration::from_secs(60);
 const REMEMBERED_IDS: usize = 256;
+const DONE_FILE: &str = "clanto-command-ids.json";
+const MAX_VALIDITY_SECS: i64 = 7 * 24 * 3600;
 
 static FORCE_SYSINFO: AtomicBool = AtomicBool::new(false);
 
@@ -84,10 +88,48 @@ fn check(cmd: Command, device_id: &str, now: i64) -> Result<Command, (Option<Str
     if cmd.device_id != device_id {
         return Err((Some(cmd.id), Outcome::new("rejected", "device_mismatch")));
     }
-    if cmd.expires_at > 0 && cmd.expires_at < now {
+    if cmd.expires_at <= 0 || cmd.expires_at > now + MAX_VALIDITY_SECS {
+        return Err((Some(cmd.id), Outcome::new("rejected", "expires_at")));
+    }
+    if cmd.expires_at < now {
         return Err((Some(cmd.id), Outcome::new("expired", "")));
     }
     Ok(cmd)
+}
+
+fn load_done(now: i64) -> VecDeque<(String, i64)> {
+    std::fs::read_to_string(Config::path(DONE_FILE))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Vec<(String, i64)>>(&s).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, until)| *until >= now)
+        .collect()
+}
+
+fn store_done(done: &VecDeque<(String, i64)>) {
+    let path = Config::path(DONE_FILE);
+    let tmp = path.with_extension("json.tmp");
+    let saved = serde_json::to_vec(done)
+        .map_err(|e| e.to_string())
+        .and_then(|data| std::fs::write(&tmp, data).map_err(|e| e.to_string()))
+        .and_then(|_| std::fs::rename(&tmp, &path).map_err(|e| e.to_string()));
+    if let Err(err) = saved {
+        log::error!("executed command ids not saved: {err}");
+    }
+}
+
+/// Segna il comando come eseguito prima di eseguirlo: al più una volta.
+fn mark_done(done: &mut VecDeque<(String, i64)>, id: &str, until: i64, now: i64) -> bool {
+    done.retain(|(_, u)| *u >= now);
+    if done.iter().any(|(d, _)| d == id) {
+        return false;
+    }
+    done.push_back((id.to_owned(), until));
+    while done.len() > REMEMBERED_IDS {
+        done.pop_front();
+    }
+    true
 }
 
 fn execute(cmd: &Command) -> Outcome {
@@ -159,7 +201,7 @@ async fn report(id: &str, outcome: &Outcome) {
     }
 }
 
-async fn handle(raw: &Value, done: &mut VecDeque<String>) {
+async fn handle(raw: &Value, done: &mut VecDeque<(String, i64)>) {
     let Some(device_id) = enrollment::current().map(|e| e.device_id) else {
         return;
     };
@@ -176,9 +218,10 @@ async fn handle(raw: &Value, done: &mut VecDeque<String>) {
             return;
         }
     };
-    if done.contains(&cmd.id) {
+    if !mark_done(done, &cmd.id, cmd.expires_at, now) {
         return;
     }
+    store_done(done);
     report(&cmd.id, &Outcome::new("accepted", "")).await;
     let kind = cmd.kind.clone();
     // Alcuni comandi bloccano (rete, file): fuori dal runtime del canale.
@@ -204,16 +247,12 @@ async fn handle(raw: &Value, done: &mut VecDeque<String>) {
     }
     log::info!("command {} ({}) → {}", cmd.id, cmd.kind, outcome.state);
     report(&cmd.id, &outcome).await;
-    done.push_back(cmd.id);
-    while done.len() > REMEMBERED_IDS {
-        done.pop_front();
-    }
 }
 
 async fn run() {
     let mut cursor = String::new();
     let mut backoff = Duration::from_secs(5);
-    let mut done = VecDeque::new();
+    let mut done = load_done(hbb_common::get_time() / 1000);
     loop {
         let Some(base) = device_api::url("/device/commands") else {
             cursor.clear();
@@ -300,8 +339,18 @@ mod tests {
             "device_mismatch"
         );
         assert_eq!(check(cmd("d1", 50), "d1", 100).unwrap_err().1.state, "expired");
-        assert!(check(cmd("d1", 0), "d1", 100).is_ok());
         assert!(check(cmd("d1", 200), "d1", 100).is_ok());
+    }
+
+    #[test]
+    fn commands_need_a_near_expiry_and_run_once() {
+        assert_eq!(check(cmd("d1", 0), "d1", 100).unwrap_err().1.detail, "expires_at");
+        let far = 100 + MAX_VALIDITY_SECS + 1;
+        assert_eq!(check(cmd("d1", far), "d1", 100).unwrap_err().1.detail, "expires_at");
+        let mut done = VecDeque::new();
+        assert!(mark_done(&mut done, "c1", 200, 100));
+        assert!(!mark_done(&mut done, "c1", 200, 150));
+        assert!(mark_done(&mut done, "c1", 400, 300));
     }
 
     #[test]
