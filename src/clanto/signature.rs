@@ -89,12 +89,14 @@ pub fn stale_binaries_cmd(src_dir: &std::path::Path, install_dir: &std::path::Pa
         .collect()
 }
 
-/// Windows: `path` è firmato da Clanto, con l'EKU attuale o con il nome della
-/// società (versioni firmate prima dell'EKU). Vale anche senza EKU al build.
+/// Windows: `path` è firmato da Clanto, cioè porta l'EKU Clanto. Il solo nome della società
+/// non basta: un'altra CA può rilasciare un certificato con lo stesso nome. Senza EKU al build
+/// (sviluppo) nessun file è riconosciuto; le vecchie ClantoDesk restano riconoscibili dal server
+/// fissato al build nella configurazione.
 #[cfg(windows)]
 pub fn signed_by_clanto(path: &Path) -> bool {
-    clanto_win::trust::embedded_signer(path).map_or(false, |signer| {
-        signing_eku().map_or(false, |eku| signer.has_eku(eku)) || signer.name.starts_with("Clanto Services")
+    signing_eku().map_or(false, |eku| {
+        clanto_win::trust::embedded_signer(path).map_or(false, |signer| signer.has_eku(eku))
     })
 }
 
