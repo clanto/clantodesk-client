@@ -49,6 +49,8 @@ pub fn core_main() -> Option<Vec<String>> {
         return None;
     }
     #[cfg(target_os = "macos")]
+    crate::clanto::signature::harden_own_bundle_owner();
+    #[cfg(target_os = "macos")]
     if matches!(std::env::args().nth(1).as_deref(), Some("--service") | Some("--server"))
         && crate::clanto::signature::verify_own_bundle().is_err()
     {

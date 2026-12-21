@@ -231,6 +231,49 @@ pub fn verify_own_bundle() -> Result<(), String> {
     }
 }
 
+/// macOS, LaunchDaemon (`--service` da root): riporta il proprio bundle a `root:wheel` senza
+/// scrittura per gruppo e altri, come l'aggiornamento da root. L'aggiornamento da interfaccia
+/// (`update.scpt`) lo lascia all'utente, che altrimenti potrebbe sostituire il codice eseguito
+/// da root tra un avvio e l'altro. Va chiamata prima di `verify_own_bundle`.
+#[cfg(target_os = "macos")]
+pub fn harden_own_bundle_owner() {
+    if std::env::args().nth(1).as_deref() != Some("--service")
+        || unsafe { hbb_common::libc::geteuid() } != 0
+    {
+        return;
+    }
+    let Some(bundle) = own_bundle() else {
+        return;
+    };
+    if let Err(err) = harden_tree(&bundle) {
+        log::error!("bundle ownership hardening failed for {}: {err}", bundle.display());
+    }
+}
+
+/// `root:wheel` (gid 0) e niente `go-w` su tutto l'albero, senza seguire i collegamenti.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+fn harden_tree(root: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{lchown, PermissionsExt};
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(path) = stack.pop() {
+        let meta = std::fs::symlink_metadata(&path)?;
+        lchown(&path, Some(0), Some(0))?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        let mode = meta.permissions().mode();
+        if mode & 0o022 != 0 {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode & !0o022))?;
+        }
+        if meta.is_dir() {
+            for entry in std::fs::read_dir(&path)? {
+                stack.push(entry?.path());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Messaggio di eseguibile manomesso per l'interfaccia, vuoto se integro.
 /// Su Windows lo mostrano già l'exe e `verify_own_exe` prima dell'interfaccia.
 pub fn tamper_message() -> String {
@@ -244,6 +287,28 @@ pub fn tamper_message() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn harden_tree_removes_group_and_other_write() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        if unsafe { hbb_common::libc::geteuid() } != 0 {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("clanto-harden-{}", std::process::id()));
+        let exe = base.join("Contents/MacOS/service");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, b"").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o777)).unwrap();
+        std::fs::set_permissions(base.join("Contents"), std::fs::Permissions::from_mode(0o777)).unwrap();
+        harden_tree(&base).unwrap();
+        for p in [&exe, &base.join("Contents")] {
+            let m = std::fs::metadata(p).unwrap();
+            assert_eq!(m.permissions().mode() & 0o022, 0);
+            assert_eq!((m.uid(), m.gid()), (0, 0));
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn stale_binaries_are_only_the_ones_no_longer_shipped() {
