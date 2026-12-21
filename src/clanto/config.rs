@@ -273,6 +273,19 @@ pub fn switch_sides_allowed(keyboard: bool, peer_id: &str) -> bool {
     allowed
 }
 
+/// Copia di `Config` per un processo non privilegiato (Windows): senza chiave
+/// privata dell'host e senza l'hash della password permanente.
+pub fn without_machine_secrets(config: hbb_common::config::Config) -> hbb_common::config::Config {
+    let Ok(mut value) = serde_json::to_value(&config) else {
+        return Default::default();
+    };
+    if let Some(map) = value.as_object_mut() {
+        map.remove("key_pair");
+        map.remove("password");
+    }
+    serde_json::from_value(value).unwrap_or_default()
+}
+
 pub(crate) fn host_of(server: &str) -> String {
     let server = server.trim();
     if let Some(rest) = server.strip_prefix('[') {
@@ -367,6 +380,17 @@ mod tests {
         assert!(super::is_build_server(true, Some("a.example.com,b.example.com"), "B.example.com"));
         assert!(!super::is_build_server(true, Some("a.example.com"), "evil.example.com"));
         assert!(!super::is_build_server(false, Some("a.example.com"), "a.example.com"));
+    }
+
+    #[test]
+    fn machine_secrets_are_removed_for_unprivileged_peers() {
+        let config: hbb_common::config::Config =
+            serde_json::from_value(serde_json::json!({"id": "123", "password": "hash", "salt": "s"}))
+                .unwrap();
+        let value = serde_json::to_value(super::without_machine_secrets(config)).unwrap();
+        assert_eq!(value["id"], "123");
+        assert_eq!(value["salt"], "s");
+        assert_eq!(value["password"], "");
     }
 
     #[test]

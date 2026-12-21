@@ -721,7 +721,10 @@ pub fn is_permanent_password_set() -> bool {
 pub fn is_local_permanent_password_set() -> bool {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     return Config::has_local_permanent_password();
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    // Clanto: on Windows the service no longer hands its password hash to the UI.
+    #[cfg(windows)]
+    return ipc::is_permanent_password_set() && !ipc::is_permanent_password_preset();
+    #[cfg(not(any(target_os = "android", target_os = "ios", windows)))]
     {
         allow_err!(ipc::sync_permanent_password_storage_from_daemon());
         Config::has_local_permanent_password()

@@ -932,6 +932,18 @@ fn ipc_peer_is_root(_stream: &Connection) -> bool {
     false
 }
 
+/// Clanto: on Windows the service decrypts machine secrets with its own key;
+/// an unprivileged process of the session must not receive them.
+#[cfg(windows)]
+fn ipc_peer_gets_machine_secrets(stream: &Connection) -> bool {
+    stream.peer_is_privileged()
+}
+
+#[cfg(not(windows))]
+fn ipc_peer_gets_machine_secrets(_stream: &Connection) -> bool {
+    true
+}
+
 async fn handle(data: Data, stream: &mut Connection) {
     match data {
         Data::SystemInfo(_) => {
@@ -998,7 +1010,7 @@ async fn handle(data: Data, stream: &mut Connection) {
             allow_err!(stream.send(&Data::OnlineStatus(Some((x, confirmed)))).await);
         }
         Data::ConfirmedKey(None) => {
-            let out = if Config::get_key_confirmed() {
+            let out = if Config::get_key_confirmed() && ipc_peer_gets_machine_secrets(stream) {
                 Some(Config::get_key_pair())
             } else {
                 None
@@ -1057,8 +1069,10 @@ async fn handle(data: Data, stream: &mut Connection) {
                             .to_string(),
                     );
                 } else if name == "permanent-password-storage-and-salt" {
-                    let (storage, salt) = Config::get_local_permanent_password_storage_and_salt();
-                    value = Some(storage + "\n" + &salt);
+                    value = ipc_peer_gets_machine_secrets(stream).then(|| {
+                        let (storage, salt) = Config::get_local_permanent_password_storage_and_salt();
+                        storage + "\n" + &salt
+                    });
                 } else if name == "permanent-password-set" {
                     value = Some(if Config::has_permanent_password() {
                         "Y".to_owned()
@@ -1301,9 +1315,14 @@ async fn handle(data: Data, stream: &mut Connection) {
             let config2 = Config2::get();
             let mut config2 = config2;
             remove_preserved_keys(&mut config2.options);
+            let config = if ipc_peer_gets_machine_secrets(stream) {
+                Config::get()
+            } else {
+                crate::clanto::config::without_machine_secrets(Config::get())
+            };
             allow_err!(
                 stream
-                    .send(&Data::SyncConfig(Some((Config::get(), config2).into())))
+                    .send(&Data::SyncConfig(Some((config, config2).into())))
                     .await
             );
         }

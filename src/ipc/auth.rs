@@ -764,6 +764,15 @@ where
 
 #[cfg(windows)]
 impl ConnectionTmpl<parity_tokio_ipc::Connection> {
+    /// Clanto: SYSTEM or elevated peer. Machine secrets (host private key,
+    /// permanent password hash) go only to these.
+    pub(crate) fn peer_is_privileged(&self) -> bool {
+        self.peer_pid().map_or(false, |pid| {
+            crate::platform::windows::is_process_running_as_system(pid).unwrap_or(false)
+                || crate::platform::is_elevated(Some(pid)).unwrap_or(false)
+        })
+    }
+
     fn peer_pid(&self) -> Option<u32> {
         let pipe_handle = self.inner.get_ref().as_raw_handle();
         if pipe_handle.is_null() {
