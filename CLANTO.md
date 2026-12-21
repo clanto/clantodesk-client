@@ -1016,6 +1016,13 @@ il pulsante «Aggiorna», usando il download/installer desktop o la pagina Play 
   mascherata; il master non entra mai nel binario. Senza secret la build riesce, ma i suoi controller
   vengono rifiutati dagli host con l'opzione attiva. È una misura contro i dispositivi trascurati, non
   contro chi ricompila il client.
+- **Modello di fiducia: postura dichiarativa.** La chiave HMAC è la stessa in ogni binario di una
+  release: chi la estrae da un client ufficiale può firmare una postura qualsiasi, e l'host non
+  può distinguerla da una vera. La postura dice quindi com'è il dispositivo **secondo il client**,
+  e serve a fermare i PC trascurati e i client non ufficiali di chi non manomette i binari; non è
+  un'attestazione del dispositivo né un fattore di autenticazione. L'accesso lo decidono
+  password, 2FA, allowlist, controller fidati e grant. Un'attestazione vera richiede una chiave
+  per dispositivo emessa all'iscrizione al tenant: si farà quando l'iscrizione sarà diffusa.
 - **Campi proto.** `clanto_posture = 1000` e `clanto_posture_mac = 1001` in `LoginRequest`: numeri
   alti per non collidere con i campi che upstream aggiungerà. Al porting vanno conservati.
 - **Bypass.** La PHP restituisce le regole fallite con `bypassable`. L'opzione host
