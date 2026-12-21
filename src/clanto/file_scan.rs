@@ -456,8 +456,31 @@ pub fn reject_file_action(action: &FileAction, conn_id: i32) -> Option<PolicyRej
                 )
             })
         }
+        file_action::Union::Rename(rename) => {
+            reject_rename(&rename.path, &rename.new_name, scan_mode(), conn_id).map(|message| {
+                PolicyRejection {
+                    id: rename.id,
+                    file_num: 0,
+                    message,
+                }
+            })
+        }
         _ => None,
     }
+}
+
+/// Un rename non deve aggirare il filtro estensioni (`a.txt` → `a.exe`) né dare il
+/// nome finale a un `.download` ancora da scansionare.
+fn reject_rename(path: &str, new_name: &str, mode: ScanMode, conn_id: i32) -> Option<&'static str> {
+    if extension_blocked(new_name, &Config::get_option(OPT_FILE_BLOCKED_EXT)) {
+        emit_policy_event("clanto_file_extension_blocked", conn_id, new_name, 0, "blocked");
+        return Some(BLOCKED_EXTENSION_MESSAGE);
+    }
+    let pending = |name: &str| name.trim_end_matches(['.', ' ']).to_ascii_lowercase().ends_with(".download");
+    (mode != ScanMode::Off && (pending(path) || pending(new_name))).then(|| {
+        emit_policy_event("clanto_file_unscannable", conn_id, new_name, 0, "blocked");
+        BLOCKED_SCAN_MESSAGE
+    })
 }
 
 /// File presi dall'host col trasferimento: le estensioni bloccate valgono in
@@ -535,7 +558,23 @@ fn filter_clipboard_files(clip: &mut Cliprdr, conn_id: i32, direction: TransferD
         return;
     };
     let policy = file_direction_from(&Config::get_option(OPT_FILE_DIRECTION));
-    let blocked = if !direction_allowed(policy, direction) {
+    let scan = scan_mode();
+    let blocked = if direction == TransferDirection::ToHost && scan != ScanMode::Off {
+        // Gli appunti non passano dal `.download` e quindi dalla scansione.
+        if scan == ScanMode::Warn {
+            for (name, size) in &files {
+                emit_policy_event("clanto_file_unscannable", conn_id, name, *size, "clipboard");
+            }
+        }
+        (scan == ScanMode::Block).then(|| files.first()).flatten().map(|(name, size)| {
+            ("clanto_file_unscannable", name, *size, "blocked")
+        })
+    } else {
+        None
+    };
+    let blocked = if blocked.is_some() {
+        blocked
+    } else if !direction_allowed(policy, direction) {
         let label = match direction {
             TransferDirection::ToHost => "to-host",
             TransferDirection::FromHost => "from-host",
@@ -1110,6 +1149,14 @@ mod tests {
             Some(vec![(r"cartella.txt\nota.txt".to_owned(), (1 << 32) + 5)])
         );
         assert!(extension_blocked(r"cartella.txt\nota.txt", "txt"));
+    }
+
+    #[test]
+    fn rename_cannot_finish_a_pending_download() {
+        assert!(reject_rename(r"C:\in\a.exe.download", "a.exe", ScanMode::Block, 0).is_some());
+        assert!(reject_rename("/in/a.txt", "a.txt.download", ScanMode::Warn, 0).is_some());
+        assert!(reject_rename("/in/a.exe.download", "a.exe", ScanMode::Off, 0).is_none());
+        assert!(reject_rename("/in/a.txt", "b.txt", ScanMode::Block, 0).is_none());
     }
 
     #[test]
