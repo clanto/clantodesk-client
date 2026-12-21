@@ -2190,6 +2190,11 @@ pub fn remove_custom_client_staging_dir(staging_dir: &Path) -> ResultType<bool> 
 //    (e.g., is a symlink or has invalid contents).
 // 3. Err if any unexpected error occurs during file operations.
 pub fn prepare_custom_client_update() -> ResultType<bool> {
+    // Clanto: con server fissati al build `custom.txt` è ignorato; non leggere né
+    // copiare nella cartella del programma un file preparato in ProgramData.
+    if crate::clanto::config::servers_fixed_at_build() {
+        return Ok(true);
+    }
     let custom_client_staging_dir = get_custom_client_staging_dir();
     let current_exe = std::env::current_exe()?;
     let current_exe_dir = current_exe
