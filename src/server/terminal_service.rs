@@ -1151,6 +1151,10 @@ impl TerminalServiceProxy {
             return Ok(Some(response));
         }
 
+        if let Some(response) = crate::clanto::config::terminal_limit_response(service.sessions.len()) {
+            return Ok(Some(response));
+        }
+
         // Windows with user_token: use helper process to run shell as the logged-in user
         // This solves the ConPTY + CreateProcessAsUserW incompatibility issue where
         // vim, Claude Code, and other TUI applications hang when ConPTY is created

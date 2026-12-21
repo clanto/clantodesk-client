@@ -255,6 +255,24 @@ fn peer_avatar_for(avatar: &str, api: Option<&str>) -> String {
     }
 }
 
+/// Terminali aperti al più in un servizio di terminale (upstream: nessun tetto). Ognuno è una
+/// shell con un buffer di 1 MB: un controller non può aprirne senza limite.
+pub const MAX_TERMINALS_PER_SERVICE: usize = 16;
+
+/// Risposta di errore se il servizio ha già `MAX_TERMINALS_PER_SERVICE` terminali.
+pub fn terminal_limit_response(open: usize) -> Option<base::message_proto::TerminalResponse> {
+    use base::message_proto::{TerminalError, TerminalResponse};
+    if open < MAX_TERMINALS_PER_SERVICE {
+        return None;
+    }
+    let mut response = TerminalResponse::new();
+    response.set_error(TerminalError {
+        message: format!("Maximum number of terminals ({MAX_TERMINALS_PER_SERVICE}) reached"),
+        ..Default::default()
+    });
+    Some(response)
+}
+
 /// `challenge` del messaggio `Hash` (upstream: 6 caratteri, 30 bit). È l'anti-replay delle
 /// firme Clanto nel login (controller fidati, profili per ID, grant, postura): 32 caratteri
 /// dello stesso alfabeto, 160 bit. Il controller la usa così com'è, di qualunque lunghezza.
@@ -383,6 +401,12 @@ fn check_own_server_configured() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn terminal_count_is_capped_per_service() {
+        assert!(super::terminal_limit_response(super::MAX_TERMINALS_PER_SERVICE - 1).is_none());
+        assert!(super::terminal_limit_response(super::MAX_TERMINALS_PER_SERVICE).is_some());
+    }
 
     #[test]
     fn login_challenge_has_160_bits() {
