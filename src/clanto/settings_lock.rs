@@ -22,6 +22,32 @@ pub fn user_write_allowed_now() -> bool {
     )
 }
 
+/// Scritture IPC sul canale principale che cambiano la configurazione senza
+/// passare da `Data::Options` (il canale `_service` verifica già il mittente). Su Windows nessun mittente legittimo manda
+/// `SyncConfig(Some)` al servizio; su Linux e macOS lo manda il servizio root.
+/// `Some` se la scrittura va rifiutata, con l'eventuale risposta per chi la
+/// aspetta (`SyncConfig`).
+pub fn ipc_write_refusal(
+    data: &crate::ipc::Data,
+    peer_root: bool,
+) -> Option<Option<crate::ipc::Data>> {
+    use crate::ipc::Data;
+    let refusal = match data {
+        Data::SyncConfig(Some(_)) if cfg!(windows) || !(peer_root || user_write_allowed_now()) => {
+            Some(Some(Data::SecurityConfigError(MANAGED_SETTINGS_MESSAGE.to_owned())))
+        }
+        Data::Socks(Some(_)) if !user_write_allowed_now() => Some(None),
+        Data::Config((name, Some(_))) if name == "salt" && !user_write_allowed_now() => {
+            Some(Some(Data::SecurityConfigError(MANAGED_SETTINGS_MESSAGE.to_owned())))
+        }
+        _ => None,
+    };
+    if refusal.is_some() {
+        hbb_common::log::warn!("IPC configuration write refused: {MANAGED_SETTINGS_MESSAGE}");
+    }
+    refusal
+}
+
 pub fn user_option_write_allowed(key: &str) -> bool {
     key != OPT_LOCK_SETTINGS && user_write_allowed_now()
 }

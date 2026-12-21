@@ -735,6 +735,15 @@ pub(crate) async fn start_with_listener(postfix: &str, mut incoming: Incoming) {
                                         }
                                         continue;
                                     }
+                                    if let Some(refusal) = crate::clanto::settings_lock::ipc_write_refusal(
+                                        &data,
+                                        ipc_peer_is_root(&stream),
+                                    ) {
+                                        if let Some(reply) = refusal {
+                                            allow_err!(stream.send(&reply).await);
+                                        }
+                                        continue;
+                                    }
                                     handle(data, &mut stream).await;
                                 }
                                 Ok(None) => {
