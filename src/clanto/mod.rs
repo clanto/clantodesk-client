@@ -28,6 +28,8 @@ pub mod linux_update;
 pub mod managed_config;
 pub mod outgoing;
 pub mod policy;
+#[cfg(target_os = "linux")]
+pub mod release_sig;
 pub mod posture;
 pub mod server_sync;
 pub mod service_update;

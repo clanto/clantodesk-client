@@ -20,6 +20,7 @@ fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
 
 fn emit_clanto_posture_key() {
     println!("cargo:rerun-if-env-changed=CLANTO_POSTURE_MASTER");
+    println!("cargo:rerun-if-env-changed=CLANTO_RELEASE_KEY");
     let Ok(master) = std::env::var("CLANTO_POSTURE_MASTER") else {
         return;
     };

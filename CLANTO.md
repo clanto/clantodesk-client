@@ -1295,8 +1295,12 @@ Identità di firma fissata al build e verificata con API native (niente PowerShe
   stessa famiglia (`.deb`, `.rpm`, `-suse.rpm`) e architettura, lo scarica in
   `<config di root>/update` (0700), controlla nome e versione dichiarati dal pacchetto e lo
   installa con `apt-get`/`dpkg` o `dnf`/`zypper`/`yum`/`rpm` in un'unità `systemd-run` separata
-  (lo script del pacchetto ferma il servizio), poi riavvia il servizio. I pacchetti Linux non hanno
-  una firma: la fiducia è HTTPS verso le release Clanto (stessa allowlist di `updater.rs`). Senza
+  (lo script del pacchetto ferma il servizio), poi riavvia il servizio. Prima di installare
+  verifica `<pacchetto>.sig`, firma Ed25519 di nome e SHA-256 del file con la chiave di release
+  Clanto (`src/clanto/release_sig.rs`): pubblica fissata al build (`CLANTO_RELEASE_KEY`), privata
+  PEM nel secret `CLANTO_RELEASE_SIGNING_KEY`, usata solo da `.github/scripts/sign-linux-packages.sh`
+  nel job Linux. È una chiave dedicata, non la radice dei tenant. Senza chiave al build (sviluppo)
+  resta la sola fiducia HTTPS verso le release Clanto (stessa allowlist di `updater.rs`). Senza
   servizio la UI apre la pagina della release.
 - **Linux, automatico.** `allow-auto-update`, stessi tempi; le sessioni attive si chiedono ai
   `--server` dell'utente attivo e della schermata di accesso (`HasNoActiveConns`).

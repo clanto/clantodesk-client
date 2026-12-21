@@ -102,6 +102,10 @@ env:
   # Chiave pubblica radice Clanto (base64): firma la sostituzione d'emergenza
   # della chiave di un tenant (src/clanto/tenant_keys.rs). Facoltativa.
   CLANTO_ROOT_KEY: "${{ secrets.CLANTO_ROOT_KEY }}"
+  # Chiave pubblica di release (Ed25519, base64 dei 32 byte): il servizio Linux verifica
+  # `<pacchetto>.sig` prima di installare un aggiornamento (src/clanto/release_sig.rs).
+  # La privata (PEM) è il secret CLANTO_RELEASE_SIGNING_KEY, usata solo dal job Linux.
+  CLANTO_RELEASE_KEY: "${{ secrets.CLANTO_RELEASE_KEY }}"
 
 # Builds that publish (upload-artifact: nightly and tags) neither restore nor save a cache: the
 # vcpkg binary, run-vcpkg, run-on-arch image and bridge caches are skipped there, and so is exporting
@@ -2404,6 +2408,7 @@ jobs:
             export API_SERVER="${{ env.API_SERVER }}"
             export CLANTO_POSTURE_MASTER="${{ env.CLANTO_POSTURE_MASTER }}"
             export CLANTO_ROOT_KEY="${{ env.CLANTO_ROOT_KEY }}"
+            export CLANTO_RELEASE_KEY="${{ env.CLANTO_RELEASE_KEY }}"
             if [[ "${{ matrix.job.arch }}" == "aarch64" ]]; then
               export JOBS="--jobs 3"
             else
@@ -2520,6 +2525,13 @@ jobs:
             done
             popd
 
+      - name: Sign debian/rpm packages for the in-app update
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: bash
+        env:
+          CLANTO_RELEASE_SIGNING_KEY: ${{ secrets.CLANTO_RELEASE_SIGNING_KEY }}
+        run: bash .github/scripts/sign-linux-packages.sh clantodesk-*.deb clantodesk-*.rpm
+
       - name: Publish debian/rpm package
         if: env.UPLOAD_ARTIFACT == 'true'
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
@@ -2529,6 +2541,7 @@ jobs:
           files: |
             clantodesk-*.deb
             clantodesk-*.rpm
+            clantodesk-*.sig
 
       - name: Upload deb
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

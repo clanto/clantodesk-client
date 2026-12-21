@@ -218,6 +218,8 @@ pub fn check_and_install(manual: bool) -> ResultType<bool> {
         bail!("download failed: {}", response.status());
     }
     let data = response.bytes()?;
+    let asset = asset_name(kind, &version, arch);
+    crate::clanto::release_sig::check(&client, &url, &asset, &data)?;
     std::fs::File::create(&file)?.write_all(&data)?;
 
     match package_identity(kind, &file) {
