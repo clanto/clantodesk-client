@@ -688,8 +688,16 @@ Comportamenti di upstream chiusi nel fork; nei porting vanno conservati.
 - **PIN di sblocco**: lo verifica il servizio (`src/clanto/unlock_pin.rs`, `mainCheckUnlockPin`);
   all'interfaccia arriva solo un marcatore «impostato», e su Windows il `SyncConfig` verso peer
   non privilegiati non lo porta. Cinque errori bloccano per 60 s, poi il blocco raddoppia fino a
-  un'ora. Su macOS e Linux non è verificato che i file di configurazione che contengono il PIN
-  siano illeggibili dall'utente della sessione.
+  un'ora. Il PIN ferma chi usa l'interfaccia, non un programma eseguito dallo stesso utente:
+  - su macOS e Linux il `--server` di una sessione grafica gira come utente della sessione, che
+    possiede sia la configurazione sia `machine.key` (`0600`) e riceve il `SyncConfig` completo:
+    può leggere PIN, chiave privata dell'host e hash della password permanente;
+  - su tutti i sistemi `unlock-pin` e le altre opzioni si scrivono dall'IPC senza il PIN attuale.
+
+  Sui PC gestiti usare `clanto-lock-settings` da policy (GPO, profilo MDM o
+  `/etc/clantodesk/policy.json`): il servizio rifiuta le scritture dell'utente via IPC. Su macOS
+  e Linux l'utente può comunque modificare i propri file: lì sono garantite solo le opzioni
+  imposte dalla policy.
 - **IPC Unix**: il client accetta un socket del proprio utente solo se il server è lo stesso
   utente o root.
 - **Bundle macOS**: il LaunchDaemon (`--service` da root) riporta il proprio bundle a
