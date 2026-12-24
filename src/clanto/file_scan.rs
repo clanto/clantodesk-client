@@ -1053,7 +1053,7 @@ pub fn on_cm_report(conn_id: i32, kind: &str, value: &str) {
 pub async fn finish_unscannable_document(job: &mut TransferJob) -> ResultType<()> {
     if scan_mode_for(job_owner(job)) == ScanMode::Block {
         if let Err(error) = job.cancel_document().await {
-            log::warn!("Failed to discard a blocked document transfer: {error}");
+            hbb_common::log::warn!("Failed to discard a blocked document transfer: {error}");
         }
         return Err(anyhow!(BLOCKED_SCAN_MESSAGE));
     }

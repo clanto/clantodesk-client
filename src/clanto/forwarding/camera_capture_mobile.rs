@@ -128,9 +128,9 @@ mod android {
         (!ptr.is_null()).then(|| unsafe { std::slice::from_raw_parts(ptr as *const u8, len) })
     }
 
-    /// ClantoCamera.pushFrame (Kotlin): frame YUV_420_888 di Camera2.
+    /// `FFI.clantoCameraPushFrame` (Kotlin, da ClantoCamera.kt): frame YUV_420_888 di Camera2.
     #[no_mangle]
-    pub extern "system" fn Java_it_clanto_clantodesk_clanto_ClantoCamera_pushFrame(
+    pub extern "system" fn Java_ffi_FFI_clantoCameraPushFrame(
         env: JNIEnv,
         _class: JClass,
         y: JByteBuffer,

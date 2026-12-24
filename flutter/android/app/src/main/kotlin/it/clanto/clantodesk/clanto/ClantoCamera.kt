@@ -17,7 +17,7 @@ import android.os.HandlerThread
 import android.util.Log
 import android.util.Range
 import android.util.Size
-import java.nio.ByteBuffer
+import ffi.FFI
 
 /**
  * La webcam del telefono come webcam del tecnico (src/clanto/forwarding/
@@ -28,13 +28,6 @@ object ClantoCamera {
     private const val TAG = "ClantoCamera"
     private const val MAX_WIDTH = 1280
     private const val MAX_HEIGHT = 720
-
-    @JvmStatic
-    external fun pushFrame(
-        y: ByteBuffer, u: ByteBuffer, v: ByteBuffer,
-        yStride: Int, uvStride: Int, uvPixelStride: Int,
-        width: Int, height: Int, rotation: Int,
-    ): Boolean
 
     private var thread: HandlerThread? = null
     private var device: CameraDevice? = null
@@ -85,7 +78,7 @@ object ClantoCamera {
             val image = ir.acquireLatestImage() ?: return@setOnImageAvailableListener
             val keep = try {
                 val p = image.planes
-                pushFrame(
+                FFI.clantoCameraPushFrame(
                     p[0].buffer, p[1].buffer, p[2].buffer,
                     p[0].rowStride, p[1].rowStride, p[1].pixelStride,
                     image.width, image.height, rotation,

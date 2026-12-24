@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.RestrictionsManager
 import android.os.Build
 import android.util.Log
+import ffi.FFI
 import org.json.JSONObject
 
 /**
@@ -19,9 +20,6 @@ import org.json.JSONObject
  */
 object ClantoManagedConfig {
     private const val TAG = "ClantoManagedConfig"
-
-    @JvmStatic
-    external fun apply(json: String)
 
     fun register(context: Context) {
         val app = context.applicationContext
@@ -47,7 +45,7 @@ object ClantoManagedConfig {
                     is Boolean, is Int, is String -> json.put(key, value)
                 }
             }
-            apply(json.toString())
+            FFI.clantoManagedConfigApply(json.toString())
         } catch (e: Exception) {
             Log.w(TAG, "managed configuration not applied: $e")
         }

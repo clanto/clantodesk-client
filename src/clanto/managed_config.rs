@@ -52,10 +52,10 @@ pub fn apply_json(json: &str) {
     log::info!("managed configuration applied: {} keys", applied.len());
 }
 
-/// `ClantoManagedConfig.apply` (Kotlin): JSON delle restrizioni dell'app.
+/// `FFI.clantoManagedConfigApply` (Kotlin, da ClantoManagedConfig.kt): JSON delle restrizioni dell'app.
 #[cfg(target_os = "android")]
 #[no_mangle]
-pub extern "system" fn Java_it_clanto_clantodesk_clanto_ClantoManagedConfig_apply(
+pub extern "system" fn Java_ffi_FFI_clantoManagedConfigApply(
     mut env: jni::JNIEnv,
     _class: jni::objects::JClass,
     json: jni::objects::JString,

@@ -30,4 +30,11 @@ object FFI {
     external fun isServiceClipboardEnabled(): Boolean
     external fun setDocumentLogsEnabled(enabled: Boolean)
     external fun setInputServiceOpen(open: Boolean)
+    // Clanto: ClantoCamera.kt e ClantoManagedConfig.kt
+    external fun clantoCameraPushFrame(
+        y: ByteBuffer, u: ByteBuffer, v: ByteBuffer,
+        yStride: Int, uvStride: Int, uvPixelStride: Int,
+        width: Int, height: Int, rotation: Int,
+    ): Boolean
+    external fun clantoManagedConfigApply(json: String)
 }
