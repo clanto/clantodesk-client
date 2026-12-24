@@ -226,9 +226,18 @@ pub fn from_rendezvous(
     use hbb_common::TargetAddr::Ip;
     match (server, from) {
         (Ip(server), Ip(from)) => {
-            server.ip().to_canonical() == from.ip().to_canonical() && server.port() == from.port()
+            canonical_ip(server.ip()) == canonical_ip(from.ip()) && server.port() == from.port()
         }
         _ => true,
+    }
+}
+
+/// `IpAddr::to_canonical`, che la nightly del build Windows a 32 bit (2023-10-13) non ha ancora
+/// tra le API stabili.
+fn canonical_ip(ip: std::net::IpAddr) -> std::net::IpAddr {
+    match ip {
+        std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, std::net::IpAddr::V4),
+        ip => ip,
     }
 }
 
