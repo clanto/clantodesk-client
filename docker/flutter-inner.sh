@@ -7,8 +7,8 @@ TESTS="$*"
 fail=0
 step() { echo; echo "==> $*"; }
 
-step "flutter pub get"
-(cd flutter && flutter pub get >/tmp/pub.log 2>&1) || { tail -30 /tmp/pub.log; exit 1; }
+step "flutter pub get --enforce-lockfile (come la CI)"
+(cd flutter && flutter pub get --enforce-lockfile >/tmp/pub.log 2>&1) || { tail -30 /tmp/pub.log; exit 1; }
 
 step "flutter_rust_bridge_codegen"
 flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs \
