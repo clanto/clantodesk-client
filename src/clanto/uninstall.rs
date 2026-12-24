@@ -350,6 +350,7 @@ pub fn purge_now(args: &[String]) {
     let (rustdesk, dir) = win::detect(&profiles);
     let choice = unattended(flags, rustdesk);
     let dir = dir.map(|d| d.to_string_lossy().into_owned());
+    // nosemgrep: rust.lang.security.temp-dir.temp-dir -- nome casuale, file creato da SYSTEM
     let script = std::env::temp_dir().join(format!("clantodesk_purge_{}.bat", uuid::Uuid::new_v4().simple()));
     let body = format!("@echo off\nchcp 65001 >nul\n{}", build_cmds(choice, dir.as_deref(), &profiles));
     if let Err(err) = std::fs::write(&script, body) {
@@ -368,6 +369,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn purge_skips_folders_reached_through_a_link() {
+        // nosemgrep: rust.lang.security.temp-dir.temp-dir -- solo test
         let base = std::env::temp_dir().join(format!("clanto-purge-{}", std::process::id()));
         let profile = base.join("profile");
         let outside = base.join("outside");

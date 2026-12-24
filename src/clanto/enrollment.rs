@@ -822,6 +822,7 @@ pub fn ui_elevate() -> bool {
     }
     #[cfg(target_os = "linux")]
     {
+        // nosemgrep: rust.lang.security.current-exe.current-exe -- da /proc/self/exe, conferma dell'utente con password
         let Ok(exe) = std::env::current_exe() else {
             return false;
         };

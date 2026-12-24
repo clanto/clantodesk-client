@@ -119,6 +119,7 @@ fn report_tampered(files: &str) {
 /// `false`: il processo deve terminare (errore già mostrato se c'è un utente).
 #[cfg(windows)]
 pub fn verify_own_exe() -> bool {
+    // nosemgrep: rust.lang.security.current-exe.current-exe -- si verifica proprio l'eseguibile avviato
     let Ok(exe) = std::env::current_exe() else {
         return true;
     };
@@ -210,6 +211,7 @@ pub fn verify_macos_app(app: &Path) -> ResultType<()> {
 /// macOS: il bundle da cui gira questo processo, se è un `.app`.
 #[cfg(target_os = "macos")]
 fn own_bundle() -> Option<std::path::PathBuf> {
+    // nosemgrep: rust.lang.security.current-exe.current-exe -- si verifica proprio il bundle avviato
     let exe = std::env::current_exe().ok()?;
     exe.ancestors()
         .find(|p| p.extension().map_or(false, |e| e == "app"))
@@ -297,6 +299,7 @@ mod tests {
         if unsafe { hbb_common::libc::geteuid() } != 0 {
             return;
         }
+        // nosemgrep: rust.lang.security.temp-dir.temp-dir -- solo test
         let base = std::env::temp_dir().join(format!("clanto-harden-{}", std::process::id()));
         let exe = base.join("Contents/MacOS/service");
         std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
@@ -314,6 +317,7 @@ mod tests {
 
     #[test]
     fn stale_binaries_are_only_the_ones_no_longer_shipped() {
+        // nosemgrep: rust.lang.security.temp-dir.temp-dir -- solo test
         let base = std::env::temp_dir().join(format!("clanto-stale-{}", std::process::id()));
         let (src, dst) = (base.join("src"), base.join("dst"));
         std::fs::create_dir_all(&src).unwrap();
