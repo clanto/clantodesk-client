@@ -1076,6 +1076,10 @@ jobs:
           name: liblibrustdesk.a
           path: target/aarch64-apple-ios/release/liblibrustdesk.a
 
+      - name: Get Flutter packages (lockfile enforced)
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
       - name: Install the Apple certificate and provisioning profile
         uses: apple-actions/import-codesign-certs@63fff01cd422d4b7b855d40ca1e9d34d2de9427d # v3
         with:
@@ -1295,6 +1299,7 @@ jobs:
           printf 'APPLE_DEVELOPMENT_TEAM = %s\n' "$APPLE_TEAM_ID" > flutter/macos/Runner/Configs/Local.xcconfig
 
       - name: Import the codesign cert
+        id: macos_cert
         if: env.MACOS_P12_BASE64 != null
         uses: apple-actions/import-codesign-certs@253ddeeac23f2bdad1646faac5c8c2832e800071 # v1
         with:
@@ -1482,8 +1487,16 @@ jobs:
             sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
             sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
+            echo "MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}" >> "$GITHUB_ENV"
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
+
+      - name: Run the Rust tests
+        if: ${{ !inputs.upload-artifact && matrix.job.arch == 'aarch64' }}
+        run: |
+          FEATURES=$(./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }} --print-features)
+          cargo test --locked --release --lib --features "$FEATURES"
+          cargo test --locked --release -p clipboard --features unix-file-copy-paste
 
       - name: create unsigned dmg
         if: env.UPLOAD_ARTIFACT == 'true'
@@ -1503,6 +1516,7 @@ jobs:
       - name: Codesign app and create signed dmg
         if: env.MACOS_P12_BASE64 != null && env.UPLOAD_ARTIFACT == 'true'
         env:
+          KEYCHAIN_PASSWORD: ${{ steps.macos_cert.outputs.keychain-password }}
           MACOS_APP_PROVISIONING_PROFILE_BASE64: ${{ secrets.MACOS_APP_PROVISIONING_PROFILE_BASE64 }}
           MACOS_CAMERA_PROVISIONING_PROFILE_BASE64: ${{ secrets.MACOS_CAMERA_PROVISIONING_PROFILE_BASE64 }}
         run: |
@@ -1512,7 +1526,7 @@ jobs:
           sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
           # Unlock keychain
           security default-keychain -s rustdesk.keychain
-          security unlock-keychain -p ${{ secrets.MACOS_P12_PASSWORD }} rustdesk.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" rustdesk.keychain
           # start sign the rustdesk.app and dmg
           rm -rf *.dmg || true
           # Clanto: Camera Extension (webcam del controller) solo con i due profili
@@ -2492,6 +2506,11 @@ jobs:
             esac
             popd
             python3 ./build.py --flutter --skip-cargo
+            if [[ "${{ matrix.job.arch }}" == "x86_64" && "${{ inputs.upload-artifact }}" == "false" ]]; then
+              pushd /workspace/flutter
+              flutter test --no-pub --timeout 60s || exit 1
+              popd
+            fi
             for name in clantodesk*.deb; do
               mv "$name" "clantodesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb"
             done
@@ -2603,7 +2622,8 @@ jobs:
           - {
               arch: armv7,
               target: armv7-unknown-linux-gnueabihf,
-              on: ubuntu-22.04-arm,
+              # run-on-arch registers ARMv7 via multiarch/qemu-user-static (amd64 only).
+              on: ubuntu-22.04,
               distro: ubuntu18.04-rustdesk,
               deb_arch: armhf,
               sciter_arch: arm32,
@@ -2759,6 +2779,11 @@ jobs:
             # install newer nasm for aom
             # deb.debian.org su HTTPS: ftp.us.debian.org serve solo HTTP in chiaro
             wget --output-document nasm.deb "https://deb.debian.org/debian/pool/main/n/nasm/nasm_${{ env.SCITER_NASM_DEBVERSION }}_${{ matrix.job.deb_arch }}.deb"
+            case nasm_${{ env.SCITER_NASM_DEBVERSION }}_${{ matrix.job.deb_arch }} in
+              nasm_2.15.05-1_amd64) NASM_SHA256=c860caec653b865d5b83359452d97b11f1b3ba5b18b07cac554cf72550b3bfc9 ;;
+              nasm_2.15.05-1_armhf) NASM_SHA256=b75ac48595c6029e043f72c32024a1d7c5d18a54b57aca2e61a2114c7019a8a6 ;;
+            esac
+            echo "${NASM_SHA256:?no pinned SHA-256 for this nasm package}  nasm.deb" | sha256sum -c - || exit 1
             dpkg -i nasm.deb
             rm -f nasm.deb
           run: |
@@ -2970,7 +2995,8 @@ jobs:
             flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
             # package
             pushd flatpak
-            git clone https://github.com/flathub/shared-modules.git --depth=1
+            git clone https://github.com/flathub/shared-modules.git
+            git -C shared-modules checkout 34add58f536223b780a3c9f077980cdaa51fc81f || exit 1
             flatpak-builder --user --install-deps-from=flathub -y --force-clean --repo=repo ./build ./clantodesk.json
             flatpak build-bundle ./repo clantodesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak it.clanto.clantodesk
 

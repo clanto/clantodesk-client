@@ -8,6 +8,7 @@ import urllib.request
 import shutil
 import hashlib
 import argparse
+import contextlib
 import sys
 from pathlib import Path
 
@@ -109,6 +110,8 @@ def make_parser():
              'Available: [Not used for now]. Special value is "ALL" and empty "". Default is empty.')
     parser.add_argument('--flutter', action='store_true',
                         help='Build flutter package', default=False)
+    parser.add_argument('--print-features', action='store_true',
+                        help='Print the selected Cargo features and exit without building')
     parser.add_argument(
         '--hwcodec',
         action='store_true',
@@ -476,6 +479,12 @@ def main():
     global skip_cargo
     parser = make_parser()
     args = parser.parse_args()
+
+    if args.print_features:
+        with contextlib.redirect_stdout(sys.stderr):
+            features = get_features(args)
+        print(','.join(features))
+        return
 
     if os.path.exists(exe_path):
         os.unlink(exe_path)
