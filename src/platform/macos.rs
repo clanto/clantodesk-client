@@ -258,56 +258,43 @@ pub fn is_installed_daemon(prompt: bool) -> bool {
     false
 }
 
-fn update_daemon_agent(agent_plist_file: String, update_source_dir: String, sync: bool) {
+fn update_daemon_agent(agent_plist_file: String, update_source_dir: String) -> ResultType<()> {
     let update_script_file = "update.scpt";
     let Some(update_script) = PRIVILEGES_SCRIPTS_DIR.get_file(update_script_file) else {
-        return;
+        bail!("Missing {}", update_script_file);
     };
     let Some(update_script_body) = update_script.contents_utf8().map(correct_app_name) else {
-        return;
+        bail!("Invalid {}", update_script_file);
     };
 
     let Some(daemon_plist) = PRIVILEGES_SCRIPTS_DIR.get_file("daemon.plist") else {
-        return;
+        bail!("Missing daemon.plist");
     };
     let Some(daemon_plist_body) = daemon_plist.contents_utf8().map(correct_app_name) else {
-        return;
+        bail!("Invalid daemon.plist");
     };
     let Some(agent_plist) = PRIVILEGES_SCRIPTS_DIR.get_file("agent.plist") else {
-        return;
+        bail!("Missing agent.plist");
     };
     let Some(agent_plist_body) = agent_plist.contents_utf8().map(correct_app_name) else {
-        return;
+        bail!("Invalid agent.plist");
     };
 
-    let func = move || {
-        let mut binding = std::process::Command::new("osascript");
-        let cmd = binding
-            .arg("-e")
-            .arg(update_script_body)
-            .arg(daemon_plist_body)
-            .arg(agent_plist_body)
-            .arg(&get_active_username())
-            .arg(std::process::id().to_string())
-            .arg(update_source_dir);
-        match cmd.status() {
-            Err(e) => {
-                log::error!("run osascript failed: {}", e);
-            }
-            Ok(status) if !status.success() => {
-                log::warn!("run osascript failed with status: {}", status);
-            }
-            _ => {
-                let installed = std::path::Path::new(&agent_plist_file).exists();
-                log::info!("Agent file {} installed: {}", &agent_plist_file, installed);
-            }
-        }
-    };
-    if sync {
-        func();
-    } else {
-        std::thread::spawn(func);
+    let status = Command::new("/usr/bin/osascript")
+        .arg("-e")
+        .arg(update_script_body)
+        .arg(daemon_plist_body)
+        .arg(agent_plist_body)
+        .arg(get_active_username())
+        .arg(std::process::id().to_string())
+        .arg(update_source_dir)
+        .status()?;
+    if !status.success() {
+        bail!("osascript execution failed with status: {}", status);
     }
+    let installed = Path::new(&agent_plist_file).exists();
+    log::info!("Agent file {} installed: {}", agent_plist_file, installed);
+    Ok(())
 }
 
 fn correct_app_name(s: &str) -> String {
@@ -932,7 +919,7 @@ pub fn update_me() -> ResultType<()> {
     if is_installed_daemon && !is_service_stopped {
         let agent = format!("{}_server.plist", crate::get_full_name());
         let agent_plist_file = format!("/Library/LaunchAgents/{}", agent);
-        update_daemon_agent(agent_plist_file, app_dir, true);
+        update_daemon_agent(agent_plist_file, app_dir)?;
     } else {
         // `kill -9` may not work without "administrator privileges"
         let update_body = r#"
@@ -951,22 +938,16 @@ on run {app_name, cur_pid, app_dir, user_name}
 end run
         "#;
         let active_user = get_active_username();
-        let status = Command::new("osascript")
+        let status = Command::new("/usr/bin/osascript")
             .arg("-e")
             .arg(update_body)
             .arg(app_name.to_string())
             .arg(std::process::id().to_string())
             .arg(app_dir)
             .arg(active_user)
-            .status();
-        match status {
-            Ok(status) if !status.success() => {
-                log::error!("osascript execution failed with status: {}", status);
-            }
-            Err(e) => {
-                log::error!("run osascript failed: {}", e);
-            }
-            _ => {}
+            .status()?;
+        if !status.success() {
+            bail!("osascript execution failed with status: {}", status);
         }
         if crate::common::is_server_running() {
             // This process hosts the backend. A new GUI could reuse our IPC and
@@ -1082,6 +1063,7 @@ fn validate_update_tree(path: &Path, framework_root: Option<&Path>) -> ResultTyp
                 .file_name()
                 .and_then(|name| name.to_str())
                 .is_some_and(|name| name.ends_with(".framework"))
+                && std::fs::symlink_metadata(&child)?.is_dir()
             {
                 Some(child.as_path())
             } else {
@@ -1091,6 +1073,21 @@ fn validate_update_tree(path: &Path, framework_root: Option<&Path>) -> ResultTyp
         }
     } else if !metadata.file_type().is_file() {
         bail!("[root-update] unsupported file in update bundle: {}", path.display());
+    }
+    Ok(())
+}
+
+fn verify_update_bundle(bundle: &Path) -> ResultType<()> {
+    validate_update_tree(bundle, None)?;
+    crate::clanto::signature::verify_macos_app(bundle)?;
+    // Partner builds keep the same app identifier and signing team.
+    let id = Command::new("/usr/libexec/PlistBuddy")
+        .args(["-c", "Print :CFBundleIdentifier"])
+        .arg(bundle.join("Contents/Info.plist"))
+        .output()?;
+    if !id.status.success() || String::from_utf8_lossy(&id.stdout).trim() != "it.clanto.clantodesk"
+    {
+        bail!("Invalid update bundle identifier");
     }
     Ok(())
 }
@@ -1139,8 +1136,7 @@ pub fn update_from_dmg_as_root(
     extract_dmg_into_existing_dir(dmg_path, &tmp_dir)?;
     let src_app = format!("{}/{}.app", tmp_dir, app_name);
     log::info!("[root-update] DMG extracted to {}", tmp_dir);
-    validate_update_tree(Path::new(&src_app), None)?;
-    if let Err(err) = crate::clanto::signature::verify_macos_app(Path::new(&src_app)) {
+    if let Err(err) = verify_update_bundle(Path::new(&src_app)) {
         let _ = std::fs::remove_dir_all(&tmp_dir);
         bail!("[root-update] update refused: {}", err);
     }
@@ -1837,6 +1833,25 @@ fn extract_dmg_into_existing_dir(dmg_path: &str, target_dir: &str) -> ResultType
     extract_dmg_inner(dmg_path, target_dir)
 }
 
+fn run_dmg_tool(
+    diskutil_args: &[&str],
+    hdiutil_args: &[&str],
+) -> std::io::Result<std::process::ExitStatus> {
+    // macOS 27 deprecates hdiutil. Never retry a failed mount with another tool.
+    if major_version() >= 27 {
+        match Command::new("/usr/sbin/diskutil")
+            .args(diskutil_args)
+            .status()
+        {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                log::warn!("diskutil not found, falling back to hdiutil");
+            }
+            result => return result,
+        }
+    }
+    Command::new("/usr/bin/hdiutil").args(hdiutil_args).status()
+}
+
 fn extract_dmg_inner(dmg_path: &str, target_dir: &str) -> ResultType<()> {
     let mount_output = Command::new("/usr/bin/mktemp")
         .args(["-d", "/tmp/.clantodeskmount-XXXXXX"])
@@ -1851,13 +1866,26 @@ fn extract_dmg_inner(dmg_path: &str, target_dir: &str) -> ResultType<()> {
     if mount_point.is_empty() {
         bail!("Failed to create a private DMG mount directory");
     }
-    let status = Command::new("/usr/bin/hdiutil")
-        .args(["attach", "-nobrowse", "-mountpoint"])
-        .arg(&mount_point)
-        .arg(dmg_path)
-        .status()?;
-
-    if !status.success() {
+    let status = run_dmg_tool(
+        &[
+            "image",
+            "attach",
+            "--readOnly",
+            "--nobrowse",
+            "--mountPoint",
+            &mount_point,
+            dmg_path,
+        ],
+        &[
+            "attach",
+            "-readonly",
+            "-nobrowse",
+            "-mountpoint",
+            &mount_point,
+            dmg_path,
+        ],
+    );
+    if !matches!(&status, Ok(s) if s.success()) {
         let _ = std::fs::remove_dir(&mount_point);
         bail!("Failed to attach DMG image at {}: {:?}", dmg_path, status);
     }
@@ -1865,9 +1893,10 @@ fn extract_dmg_inner(dmg_path: &str, target_dir: &str) -> ResultType<()> {
     struct DmgGuard(String);
     impl Drop for DmgGuard {
         fn drop(&mut self) {
-            let _ = Command::new("/usr/bin/hdiutil")
-                .args(["detach", self.0.as_str(), "-force"])
-                .status();
+            match run_dmg_tool(&["eject", "force", &self.0], &["detach", &self.0, "-force"]) {
+                Ok(status) if status.success() => {}
+                result => log::warn!("Failed to detach DMG at {}: {:?}", self.0, result),
+            }
             let _ = std::fs::remove_dir(&self.0);
         }
     }
@@ -1902,10 +1931,12 @@ fn extract_dmg_inner(dmg_path: &str, target_dir: &str) -> ResultType<()> {
 
 fn update_extracted(target_dir: &str) -> ResultType<()> {
     let app_name = crate::get_app_name();
-    let exe_path = format!(
-        "{}/{}.app/Contents/MacOS/{}",
-        target_dir, app_name, app_name
-    );
+    let bundle = Path::new(target_dir).join(format!("{app_name}.app"));
+    if let Err(err) = verify_update_bundle(&bundle) {
+        try_remove_temp_update_dir(Some(target_dir));
+        return Err(err);
+    }
+    let exe_path = bundle.join("Contents/MacOS").join(app_name);
     let _child = unsafe {
         if let Err(e) = Command::new(&exe_path)
             .arg("--update")
@@ -2142,6 +2173,27 @@ fn get_bundle_id() -> Option<String> {
             .to_string_lossy()
             .to_string();
         Some(bundle_id_str)
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::validate_update_tree;
+    use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn update_rejects_a_framework_link_outside_the_app() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let app = root.join("Test.app");
+        let framework = app.join("Test.framework");
+        fs::create_dir_all(framework.join("Versions/A")).unwrap();
+        symlink("A", framework.join("Versions/Current")).unwrap();
+        validate_update_tree(&app, None).unwrap();
+        fs::create_dir(root.join("external")).unwrap();
+        symlink("../external", app.join("Other.framework")).unwrap();
+        let result = validate_update_tree(&app, None);
+        fs::remove_dir_all(root).unwrap();
+        assert!(result.is_err());
     }
 }
 

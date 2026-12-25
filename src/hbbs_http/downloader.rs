@@ -206,13 +206,13 @@ async fn do_download(
             return Ok(is_all_downloaded);
         }
         resp = client.get(url).send() => {
-            response = resp?;
+            response = resp?.error_for_status()?;
         }
     }
 
     let mut dest: Option<File> = None;
     if let Some(p) = path {
-        dest = Some(File::create(p).await?);
+        dest = Some(File::options().write(true).create_new(true).open(p).await?);
     }
 
     loop {

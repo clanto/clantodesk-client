@@ -4100,6 +4100,18 @@ pub fn handle_custom_client_staging_dir_before_update(
 
 // Used for auto update and manual update in the main window.
 pub fn update_to(file: &str) -> ResultType<()> {
+    let _update_file = if file.ends_with(".exe") || file.ends_with(".msi") {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Deny changes while verifying and handing the file to UAC or MSI.
+        let update_file = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(winapi::um::winnt::FILE_SHARE_READ)
+            .open(file)?;
+        crate::clanto::signature::verify_windows_file(Path::new(file))?;
+        Some(update_file)
+    } else {
+        None
+    };
     if file.ends_with(".exe") {
         let custom_client_staging_dir = get_custom_client_staging_dir();
         if crate::is_custom_client() {
@@ -4153,6 +4165,13 @@ pub fn update_me_msi(msi: &str, quiet: bool) -> ResultType<()> {
         " INSTALLPRINTER=0"
     };
     let cmds = format!("chcp 65001 && msiexec /i \"{msi}\"{quiet_args}{printer_args} REBOOT=ReallySuppress /norestart");
+    let cmds = format!(
+        "{cmds}\r\n\
+         set \"RUSTDESK_MSI_EXIT_CODE=%ERRORLEVEL%\"\r\n\
+         if \"%RUSTDESK_MSI_EXIT_CODE%\"==\"{MSI_EXIT_SUCCESS_REBOOT_INITIATED}\" exit /b 0\r\n\
+         if \"%RUSTDESK_MSI_EXIT_CODE%\"==\"{MSI_EXIT_SUCCESS_REBOOT_REQUIRED}\" exit /b 0\r\n\
+         exit /b %RUSTDESK_MSI_EXIT_CODE%"
+    );
     run_cmds(cmds, false, "update-msi")?;
     Ok(())
 }
