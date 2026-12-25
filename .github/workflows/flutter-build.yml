@@ -2622,8 +2622,8 @@ jobs:
           - {
               arch: armv7,
               target: armv7-unknown-linux-gnueabihf,
-              # run-on-arch registers ARMv7 via multiarch/qemu-user-static (amd64 only).
-              on: ubuntu-22.04,
+              # Native 32-bit execution: emulated on amd64 the build exceeds the 6-hour job limit.
+              on: ubuntu-22.04-arm,
               distro: ubuntu18.04-rustdesk,
               deb_arch: armhf,
               sciter_arch: arm32,
@@ -2632,6 +2632,15 @@ jobs:
               extra_features: ",unix-file-copy-paste",
             }
     steps:
+      - name: Check that the runner executes 32-bit ARM code
+        if: matrix.job.arch == 'armv7'
+        run: |
+          # arm64 kernels refuse the 32-bit personality when the CPU has no AArch32 support.
+          if ! setarch linux32 /bin/true; then
+            echo "::error::This ARM runner cannot execute 32-bit code. Re-run this job to get another machine."
+            exit 1
+          fi
+
       - name: Export GitHub Actions cache environment variables
         if: ${{ !inputs.upload-artifact }}
         uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410 # v6
