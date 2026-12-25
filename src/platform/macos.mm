@@ -29,11 +29,14 @@ extern "C" bool IsCanScreenRecording(bool prompt) {
     #ifdef NO_InputMonitoringAuthStatus
     return false;
     #else
-    bool res = CGPreflightScreenCaptureAccess();
-    if (!res && prompt) {
-        CGRequestScreenCaptureAccess();
+    if (@available(macOS 10.15, *)) {
+        bool res = CGPreflightScreenCaptureAccess();
+        if (!res && prompt) {
+            CGRequestScreenCaptureAccess();
+        }
+        return res;
     }
-    return res;
+    return false;
     #endif
 }
 
@@ -44,7 +47,7 @@ extern "C" bool InputMonitoringAuthStatus(bool prompt) {
     #ifdef NO_InputMonitoringAuthStatus
     return true;
     #else
-    if (floor(NSAppKitVersionNumber) >= NSAppKitVersionNumber10_15) {
+    if (@available(macOS 10.15, *)) {
         IOHIDAccessType theType = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent);
         NSLog(@"IOHIDCheckAccess = %d, kIOHIDAccessTypeGranted = %d", theType, kIOHIDAccessTypeGranted);
         switch (theType) {
@@ -75,7 +78,7 @@ extern "C" bool InputMonitoringAuthStatus(bool prompt) {
     #endif
 }
 
-extern "C" bool Elevate(char* process, char** args) {
+extern "C" bool MacCheckAdminAuthorization() {
     AuthorizationRef authRef;
     OSStatus status;
 
@@ -98,22 +101,8 @@ extern "C" bool Elevate(char* process, char** args) {
         return false;
     }
 
-    if (process != NULL) {
-        FILE *pipe = NULL;
-        status = AuthorizationExecuteWithPrivileges(authRef, process, kAuthorizationFlagDefaults, args, &pipe);
-        if (status != errAuthorizationSuccess) {
-            printf("Failed to run as root\n");
-            AuthorizationFree(authRef, kAuthorizationFlagDefaults);
-            return false;
-        }
-    }
-
     AuthorizationFree(authRef, kAuthorizationFlagDefaults);
     return true;
-}
-
-extern "C" bool MacCheckAdminAuthorization() {
-    return Elevate(NULL, NULL);
 }
 
 // https://gist.github.com/briankc/025415e25900750f402235dbf1b74e42

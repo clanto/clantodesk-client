@@ -27,6 +27,7 @@ pub fn user_write_allowed_now() -> bool {
 /// `SyncConfig(Some)` al servizio; su Linux e macOS lo manda il servizio root.
 /// `Some` se la scrittura va rifiutata, con l'eventuale risposta per chi la
 /// aspetta (`SyncConfig`).
+#[cfg(not(target_os = "ios"))]
 pub fn ipc_write_refusal(
     data: &crate::ipc::Data,
     peer_root: bool,

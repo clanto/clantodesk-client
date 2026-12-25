@@ -4,6 +4,7 @@
   "runtime-version": "24.08",
   "sdk": "org.freedesktop.Sdk",
   "command": "clantodesk",
+  "rename-icon": "clantodesk",
   "cleanup": ["/include", "/lib/pkgconfig", "/share/gtk-doc"],
   "modules": [
     "shared-modules/libappindicator/libappindicator-gtk3-12.10.json",

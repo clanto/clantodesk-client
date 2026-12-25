@@ -55,13 +55,14 @@ static void rd_parse_rtattr(struct rtattr *rta, int len, struct rtattr **tb, int
 
 /* `len` must stay signed: NLMSG_NEXT subtracts the *aligned* length, which
  * overshoots on an unaligned trailing message, and only a negative remainder
- * stops NLMSG_OK from reading past the buffer. */
+ * stops parsing before NLMSG_OK's unsigned comparison. */
 static int rd_nl_parse(char *buf, int len, unsigned short reply_type, unsigned int seq,
                        rd_nl_cb cb, void *ctx, int *done)
 {
     struct nlmsghdr *nlh = (struct nlmsghdr *)buf;
 
-    for (; NLMSG_OK(nlh, len); nlh = NLMSG_NEXT(nlh, len)) {
+    for (; len >= (int)sizeof(*nlh) && NLMSG_OK(nlh, (unsigned int)len);
+         nlh = NLMSG_NEXT(nlh, len)) {
         if (nlh->nlmsg_seq != seq)
             continue;
         if (nlh->nlmsg_type == NLMSG_DONE) {
