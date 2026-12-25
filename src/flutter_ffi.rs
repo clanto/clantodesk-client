@@ -3272,6 +3272,14 @@ pub fn main_set_common(_key: String, _value: String) {
                         Err(e) => {
                             log::error!("Failed to update to new version, {}", e);
                             fs::remove_file(f).ok();
+                            let data = HashMap::from([
+                                ("name", "clanto-update-failed".to_owned()),
+                                ("err", e.to_string()),
+                            ]);
+                            let _res = flutter::push_global_event(
+                                flutter::APP_TYPE_MAIN,
+                                serde_json::ser::to_string(&data).unwrap_or("".to_owned()),
+                            );
                         }
                     }
                 }

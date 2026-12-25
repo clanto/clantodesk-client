@@ -104,6 +104,21 @@ void _showServiceUpdate(String releasePageUrl) {
   });
 }
 
+/// Clanto: firma rifiutata o installer non avviato. Resta registrato perché
+/// `UpdateProgress` è già chiuso quando arriva l'esito.
+void _listenUpdateFailed(String releasePageUrl) {
+  const event = 'clanto-update-failed';
+  platformFFI.registerEventHandler(event, event, (evt) async {
+    msgBox(
+        gFFI.sessionId,
+        'custom-nocancel-nook-hasclose',
+        'Error',
+        '${translate('clanto_update_failed')}\n${evt['err'] ?? ''}',
+        releasePageUrl,
+        gFFI.dialogManager);
+  }, replace: true);
+}
+
 void _handleUpdateWithDownload(String releasePageUrl) {
   _isExtracting.value = false;
   String downloadUrl = releasePageUrl.replaceAll('tag', 'download');
@@ -331,6 +346,7 @@ class UpdateProgressState extends State<UpdateProgress> {
       gFFI.dialogManager,
       onSubmit: () {
         debugPrint('Downloaded, update to new version now');
+        _listenUpdateFailed(widget.releasePageUrl);
         bind.mainSetCommon(key: 'update-me', value: widget.downloadUrl);
       },
       submitTimeout: 5,
