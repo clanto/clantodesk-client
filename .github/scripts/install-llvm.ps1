@@ -31,4 +31,6 @@ if ($LASTEXITCODE -ne 0 -or !(Test-Path "$root\bin\libclang.dll")) {
 }
 Remove-Item -LiteralPath $archive
 "LLVM_PATH=$root" >> $env:GITHUB_ENV
+# clang-sys ignores PATH and would pick the LLVM preinstalled in Program Files.
+"LIBCLANG_PATH=$root\bin" >> $env:GITHUB_ENV
 "$root\bin" >> $env:GITHUB_PATH
