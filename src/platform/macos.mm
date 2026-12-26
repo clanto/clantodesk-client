@@ -29,7 +29,8 @@ extern "C" bool IsCanScreenRecording(bool prompt) {
     #ifdef NO_InputMonitoringAuthStatus
     return false;
     #else
-    if (@available(macOS 10.15, *)) {
+    // No @available: rustc does not link the clang runtime that it needs.
+    if (floor(NSAppKitVersionNumber) >= NSAppKitVersionNumber10_15) {
         bool res = CGPreflightScreenCaptureAccess();
         if (!res && prompt) {
             CGRequestScreenCaptureAccess();
@@ -47,7 +48,7 @@ extern "C" bool InputMonitoringAuthStatus(bool prompt) {
     #ifdef NO_InputMonitoringAuthStatus
     return true;
     #else
-    if (@available(macOS 10.15, *)) {
+    if (floor(NSAppKitVersionNumber) >= NSAppKitVersionNumber10_15) {
         IOHIDAccessType theType = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent);
         NSLog(@"IOHIDCheckAccess = %d, kIOHIDAccessTypeGranted = %d", theType, kIOHIDAccessTypeGranted);
         switch (theType) {
