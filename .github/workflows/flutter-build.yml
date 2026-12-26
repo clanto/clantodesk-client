@@ -2580,7 +2580,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # use a high level qemu-user-static
         job:
           - {
               arch: x86_64,
@@ -2593,19 +2592,7 @@ jobs:
               vcpkg-triplet: x64-linux,
               extra_features: ",hwcodec,unix-file-copy-paste",
             }
-          - {
-              arch: armv7,
-              target: armv7-unknown-linux-gnueabihf,
-              # Native 32-bit execution: emulated on amd64 the build exceeds the 6-hour job limit.
-              on: ubuntu-22.04-arm,
-              distro: ubuntu18.04-rustdesk,
-              deb_arch: armhf,
-              sciter_arch: arm32,
-              sciter_sha256: e68092ef9182ab42c69f0954de5709ccc9266a2e73af47dc1eeab3a5114fe435,
-              vcpkg-triplet: arm-linux,
-              extra_features: ",unix-file-copy-paste",
-            }
-    steps:
+    steps: &sciter-linux-steps
       - name: Check that the runner executes 32-bit ARM code
         if: matrix.job.arch == 'armv7'
         run: |
@@ -2847,6 +2834,30 @@ jobs:
         with:
           name: clantodesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
           path: clantodesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
+
+  # On its own, so that a runner without 32-bit support does not hold back the Flatpak packages.
+  build-rustdesk-linux-sciter-armv7:
+    if: ${{ inputs.upload-artifact && (inputs.targets == 'all' || inputs.targets == 'linux') }}
+    needs: [verify-secrets]
+    runs-on: ${{ matrix.job.on }}
+    name: build-rustdesk-linux-sciter ${{ matrix.job.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+          - {
+              arch: armv7,
+              target: armv7-unknown-linux-gnueabihf,
+              # Native 32-bit execution: emulated on amd64 the build exceeds the 6-hour job limit.
+              on: ubuntu-22.04-arm,
+              distro: ubuntu18.04-rustdesk,
+              deb_arch: armhf,
+              sciter_arch: arm32,
+              sciter_sha256: e68092ef9182ab42c69f0954de5709ccc9266a2e73af47dc1eeab3a5114fe435,
+              vcpkg-triplet: arm-linux,
+              extra_features: ",unix-file-copy-paste",
+            }
+    steps: *sciter-linux-steps
 
   build-appimage:
     name: Build appimage ${{ matrix.job.target }}
