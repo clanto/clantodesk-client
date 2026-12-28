@@ -1,0 +1,7 @@
+- Basato su RustDesk 1.5.5, con le sue correzioni.
+- Trasferimento file diretto con le cartelle del telefono che scegli.
+- «Richiedi approvazione»: ti colleghi senza password se chi è al PC remoto accetta.
+- Mouse virtuale allineato al cursore remoto; niente più clic involontari dalla barra dei tasti.
+- La rotellina del mouse funziona quando il telefono è controllato.
+- Risolto un arresto con testi molto lunghi negli appunti.
+- Controlli più severi sui dati ricevuti.

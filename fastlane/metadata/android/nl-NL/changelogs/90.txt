@@ -1,0 +1,7 @@
+- Gebaseerd op RustDesk 1.5.5, met de bijbehorende correcties.
+- Bestandsoverdracht rechtstreeks met de telefoonmappen die je kiest.
+- "Goedkeuring aanvragen": verbinden zonder wachtwoord als de persoon achter de externe pc accepteert.
+- Virtuele muis uitgelijnd met de externe cursor; geen ongewenste klikken meer via de toetsenbalk.
+- Muiswiel werkt wanneer de telefoon wordt bediend.
+- Crash bij zeer lange tekst op het klembord verholpen.
+- Strengere controles op ontvangen gegevens.

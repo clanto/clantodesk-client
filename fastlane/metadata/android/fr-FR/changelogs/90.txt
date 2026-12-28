@@ -1,0 +1,7 @@
+- Basé sur RustDesk 1.5.5, avec ses correctifs.
+- Transfert de fichiers direct avec les dossiers du téléphone choisis.
+- « Demander l'approbation » : connexion sans mot de passe si la personne au PC distant accepte.
+- Souris virtuelle alignée sur le curseur distant ; plus de clics involontaires depuis la barre de touches.
+- Molette active quand le téléphone est contrôlé.
+- Plantage corrigé avec un texte très long dans le presse-papiers.
+- Contrôles plus stricts des données reçues.

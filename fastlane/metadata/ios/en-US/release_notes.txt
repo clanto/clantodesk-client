@@ -1,7 +1,8 @@
-Version 1.5.0
+Version 1.5.5
 
-- Based on RustDesk 1.5.0, with its stability and audio fixes.
-- Saved passwords and credentials are encrypted with a key held in the iOS Keychain, on this device only.
-- When the remote PC requires it, the session shows a watermark with technician, time and session code.
-- Asks whether to enable privacy mode when connecting to a PC; it can be turned off.
-- Network forwarding and Webcam forwarding menus: ports in both directions and the iPhone camera as a webcam on the remote PC.
+- Based on RustDesk 1.5.5, with its fixes.
+- "Request approval": connect without a password if the person at the remote PC accepts.
+- Music that is playing continues during remote sessions.
+- Virtual mouse aligned with the remote cursor; no more unwanted clicks from the key bar.
+- The launch screen follows the system dark mode.
+- Stricter checks on data received from the remote PC.
