@@ -1376,6 +1376,9 @@ Contents in lettura e scrittura sui repo partner.
   `src/platform/windows.rs` (EXE) e `--shortcut-name` di `res/msi/preprocess.py` (MSI, anche
   testi dell'installer). La disinstallazione toglie anche quelli con il nome `APP_NAME`;
   l'aggiornamento EXE (`update_me`) li rinomina, l'upgrade MSI li ricrea.
+- **Icona sulla barra (Windows):** il percorso dell'eseguibile è lo stesso di ClantoDesk, quindi
+  passando dall'una all'altra Explorer può mostrare l'icona generica rimasta in cache. Al primo
+  avvio dell'interfaccia dopo ogni installazione `src/clanto/shell_icon.rs` gli chiede di rileggerla.
 - **Cosa resta ClantoDesk:** `APP_NAME` e quindi servizio, cartelle, IPC, `clantodesk.exe`,
   `ClantoDesk.app`, bundle id, voce in «App installate», editore della firma, privacy,
   copyright. Una build partner e ClantoDesk sullo stesso PC si sostituiscono a vicenda.

@@ -58,6 +58,7 @@ I file interamente Clanto riportano l'identificatore SPDX
 - `src/clanto/service_update.rs`
 - `src/clanto/session_log.rs`
 - `src/clanto/settings_lock.rs`
+- `src/clanto/shell_icon.rs`
 - `src/clanto/signature.rs`
 - `src/clanto/temp_password.rs`
 - `src/clanto/ticket.rs`
@@ -112,7 +113,7 @@ I file interamente Clanto riportano l'identificatore SPDX
 - `libs/clanto-vcam/Cargo.toml`, `dll/Cargo.toml`
 - `libs/clanto-vcam/src/lib.rs`, `frame.rs`, `shared.rs`, `control.rs`, `mac.rs`
 - `libs/clanto-vcam/dll/src/lib.rs`, `source.rs`
-- `libs/clanto-win/Cargo.toml`, `src/lib.rs`, `src/trust.rs`, `src/posture.rs`
+- `libs/clanto-win/Cargo.toml`, `src/lib.rs`, `src/trust.rs`, `src/posture.rs`, `src/shell.rs`
 - `flutter/macos/CameraExtension/main.swift`, `Info.plist`, `CameraExtension.entitlements`
 - `.github/scripts/build-macos-camera-extension.sh`
 - `.github/scripts/apply-brand.py`, `.github/workflows/partner-build.yml`

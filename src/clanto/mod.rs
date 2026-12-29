@@ -43,6 +43,8 @@ pub mod temp_password;
 pub mod tenant_keys;
 pub mod trusted_controllers;
 pub mod signature;
+#[cfg(windows)]
+pub mod shell_icon;
 pub mod ticket;
 pub mod two_factor_policy;
 pub mod two_factor_store;

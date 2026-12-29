@@ -230,6 +230,7 @@ pub fn core_main() -> Option<Vec<String>> {
         {
             crate::platform::try_remove_temp_update_files();
             hbb_common::config::PeerConfig::preload_peers();
+            crate::clanto::shell_icon::refresh_after_install();
         }
         std::thread::spawn(move || crate::start_server(false, no_server));
     } else {

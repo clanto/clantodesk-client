@@ -9,3 +9,5 @@
 pub mod trust;
 #[cfg(windows)]
 pub mod posture;
+#[cfg(windows)]
+pub mod shell;
