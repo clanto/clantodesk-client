@@ -22,8 +22,11 @@ pub const NAME: &str = or(option_env!("CLANTO_BRAND_NAME"), "ClantoDesk");
 pub const COMPANY: &str = or(option_env!("CLANTO_BRAND_COMPANY"), "Clanto");
 /// Inizio dei nomi dei file della release.
 pub const FILE_PREFIX: &str = or(option_env!("CLANTO_BRAND_FILE_PREFIX"), "clantodesk");
-/// Owner GitHub delle release: i repo dei partner stanno nell'organizzazione `clantodesk`.
-pub const UPDATE_OWNER: &str = if BRANDED { "clantodesk" } else { "clanto" };
+/// Owner GitHub delle release, di ClantoDesk e dei partner.
+pub const UPDATE_OWNER: &str = "clantodesk";
+/// Owner di ClantoDesk prima del trasferimento, che GitHub reindirizza. I client fino
+/// alla 1.5.0 accettano solo questo, quindi `clantodesk.php` lo restituisce ancora.
+const LEGACY_UPDATE_OWNER: &str = "clanto";
 /// Repo `github.com/<UPDATE_OWNER>/<repo>` delle release e degli aggiornamenti.
 pub const UPDATE_REPO: &str = or(option_env!("CLANTO_BRAND_REPO"), "clantodesk-client");
 pub const SUPPORT_URL: &str = or(
@@ -52,6 +55,12 @@ pub fn update_api_url() -> String {
     } else {
         base
     }
+}
+
+/// Repo da cui l'updater può scaricare: quello del brand e, solo per ClantoDesk,
+/// anche il vecchio indirizzo.
+pub fn is_update_repo(owner: &str, repo: &str) -> bool {
+    repo == UPDATE_REPO && (owner == UPDATE_OWNER || (!BRANDED && owner == LEGACY_UPDATE_OWNER))
 }
 
 /// Valori per Flutter (`main_get_common("clanto-brand")`).
@@ -144,6 +153,15 @@ mod tests {
             assert_ne!(UPDATE_REPO, "clantodesk-client");
             assert_eq!(localize("k", "Server Clanto".to_owned()), format!("Server {COMPANY}"));
         }
+    }
+
+    #[test]
+    fn update_repo_accepts_the_legacy_owner_only_for_clantodesk() {
+        assert!(is_update_repo("clantodesk", UPDATE_REPO));
+        assert_eq!(is_update_repo("clanto", UPDATE_REPO), !BRANDED);
+        assert!(!is_update_repo("other", UPDATE_REPO));
+        assert!(!is_update_repo("clantodesk", "other-repo"));
+        assert!(!is_update_repo("clanto", "other-repo"));
     }
 
     #[test]

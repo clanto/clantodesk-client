@@ -836,6 +836,11 @@ Va a `<api-server>/api/clanto/v1/update` se l'api-server HTTPS è configurato, a
 `clanto.it/api/clantodesk.php`. Manda sistema, versione del sistema, architettura e versione
 del programma; nessun identificativo.
 
+Le release stanno in `github.com/clantodesk/clantodesk-client`. L'updater accetta anche il vecchio
+`github.com/clanto/clantodesk-client`, che GitHub reindirizza: è l'unico accettato dai client fino
+alla 1.5.0 e dalle nightly 1.5.5 precedenti al trasferimento. Finché sono in uso, `clantodesk.php` e
+l'api-server devono restituire il vecchio, e non va mai creato un nuovo repo con quel nome.
+
 ### Strategy RustDesk
 
 Il server può anche rispondere all'heartbeat con una `strategy` che **scrive opzioni

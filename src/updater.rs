@@ -404,9 +404,6 @@ fn update_new_version(update_msi: bool, version: &str, file_path: &PathBuf) {
 }
 
 // Release di ClantoDesk o del partner: la stessa sorgente restituita da clantodesk.php.
-const UPDATE_REPO_OWNER: &str = crate::clanto::brand::UPDATE_OWNER;
-const UPDATE_REPO_NAME: &str = crate::clanto::brand::UPDATE_REPO;
-
 pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
     let parsed = url::Url::parse(url).ok()?;
     // Check the raw prefix before Url normalizes default ports.
@@ -430,8 +427,7 @@ pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
     let tag = segments.next()?;
     let filename = segments.next()?;
 
-    if owner != UPDATE_REPO_OWNER
-        || repo != UPDATE_REPO_NAME
+    if !crate::clanto::brand::is_update_repo(owner, repo)
         || releases != "releases"
         || download != "download"
         || tag.is_empty()
@@ -758,6 +754,12 @@ mod tests {
                 "https://github.com/clanto/clantodesk-client/releases/download/1/clantodesk.exe"
             )
             .is_none());
+        } else {
+            // Vecchio indirizzo, ancora restituito da clantodesk.php.
+            assert!(get_download_file_from_url(
+                "https://github.com/clanto/clantodesk-client/releases/download/1/clantodesk.exe"
+            )
+            .is_some());
         }
     }
 
@@ -769,6 +771,7 @@ mod tests {
             "https://github.com/other/project/releases/download/1/clantodesk.exe",
             "https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-x86_64.dmg",
             "https://github.com/clanto/other-repo/releases/download/1/clantodesk.exe",
+            "https://github.com/clantodesk/other-repo/releases/download/1/clantodesk.exe",
             "https://github.com/clanto/clantodesk-client/releases/tag/1/clantodesk.exe",
             "https://github.com/clanto/clantodesk-client/releases/download/1/",
             "https://github.com/clanto/clantodesk-client/releases/download/1/nested/clantodesk.exe",
