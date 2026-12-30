@@ -30,7 +30,7 @@ List<Widget> clantoAboutLinks(TextStyle linkStyle) {
         translate('Privacy Statement')),
     link(brand.websiteUrl, translate('Website')),
     if (brand.branded) link(brand.supportUrl, translate('Support')),
-    link('https://github.com/clanto/clantodesk-client',
+    link('https://github.com/clantodesk/clantodesk-client',
         'Source code · AGPL-3.0-only'),
     link('https://www.gnu.org/licenses/agpl-3.0.html', 'GNU AGPL v3 license'),
   ];

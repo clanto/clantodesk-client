@@ -8,5 +8,5 @@ Connections use the Clanto rendezvous, relay and API infrastructure configured i
 
 ClantoDesk must only be used with devices you own or with the device owner's authorization.
 
-Source code: https://github.com/clanto/clantodesk-client
+Source code: https://github.com/clantodesk/clantodesk-client
 Privacy and documentation: https://supporto.clanto.it/documentazione/

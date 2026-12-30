@@ -11,7 +11,7 @@ ClantoDesk è un'opera derivata da RustDesk.
   3 soltanto (`AGPL-3.0-only`).
 - I contributi separabili interamente Clanto che riportano il relativo SPDX
   sono disponibili anche secondo Apache License 2.0.
-- Codice sorgente corrispondente: <https://github.com/clanto/clantodesk-client>.
+- Codice sorgente corrispondente: <https://github.com/clantodesk/clantodesk-client>.
 - Progetto upstream: <https://github.com/rustdesk/rustdesk>.
 
 Il testo completo dell'AGPL è contenuto in [LICENCE](LICENCE); quello di Apache

@@ -8,5 +8,5 @@ ClantoDesk 是 Clanto Services 推出的远程桌面和技术支持应用，基�
 
 连接使用官方版本中配置的 Clanto 会合、转发和 API 基础设施。在双方设备支持且管理员允许的情况下，会话功能包括远程控制、文件传输、剪贴板同步、音频、聊天、终端和端口转发。
 
-源代码：https://github.com/clanto/clantodesk-client
+源代码：https://github.com/clantodesk/clantodesk-client
 隐私信息和文档：https://supporto.clanto.it/documentazione/

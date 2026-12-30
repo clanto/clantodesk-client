@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: ClantoDesk
 Upstream-Contact: Clanto Services srls <info@clanto.it>
-Source: https://github.com/clanto/clantodesk-client
+Source: https://github.com/clantodesk/clantodesk-client
 
 Files: *
 Copyright: 2026 Clanto Services srls
@@ -27,4 +27,4 @@ License: AGPL-3.0-only
  License version 3 can be found in "/usr/share/common-licenses/AGPL-3".
  .
  The corresponding source code is available at
- https://github.com/clanto/clantodesk-client
+ https://github.com/clantodesk/clantodesk-client

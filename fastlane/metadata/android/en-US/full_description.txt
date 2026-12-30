@@ -8,5 +8,5 @@ When Android remote control is enabled, ClantoDesk uses AccessibilityService onl
 
 Connections use the Clanto rendezvous, relay and API infrastructure configured in the official build. Available session features include remote control, file transfer, clipboard synchronization, audio, chat, terminal and port forwarding when supported by both devices and allowed by their administrators.
 
-Source code: https://github.com/clanto/clantodesk-client
+Source code: https://github.com/clantodesk/clantodesk-client
 Privacy information and documentation: https://supporto.clanto.it/documentazione/

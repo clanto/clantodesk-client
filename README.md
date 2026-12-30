@@ -747,7 +747,7 @@ i criteri di classificazione sono in
 [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
 
 - Progetto upstream: [rustdesk/rustdesk](https://github.com/rustdesk/rustdesk)
-- Fork ClantoDesk: [clanto/clantodesk-client](https://github.com/clanto/clantodesk-client)
+- Fork ClantoDesk: [clantodesk/clantodesk-client](https://github.com/clantodesk/clantodesk-client)
 - Copyright delle modifiche ClantoDesk: Clanto Services srls
 
 Le dipendenze e i componenti di terze parti conservano le rispettive licenze.

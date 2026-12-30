@@ -10,7 +10,7 @@ build= "build.rs"
 description = "ClantoDesk Remote Desktop"
 license = "AGPL-3.0-only"
 homepage = "https://clanto.it"
-repository = "https://github.com/clanto/clantodesk-client"
+repository = "https://github.com/clantodesk/clantodesk-client"
 default-run = "rustdesk"
 rust-version = "1.75"
 

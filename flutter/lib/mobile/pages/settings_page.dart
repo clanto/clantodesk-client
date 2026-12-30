@@ -51,7 +51,7 @@ class SettingsPage extends StatefulWidget implements PageShape {
 }
 
 const url = 'https://clanto.it/';
-const sourceUrl = 'https://github.com/clanto/clantodesk-client';
+const sourceUrl = 'https://github.com/clantodesk/clantodesk-client';
 const licenseUrl = 'https://www.gnu.org/licenses/agpl-3.0.html';
 
 enum KeepScreenOn {

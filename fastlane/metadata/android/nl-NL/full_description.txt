@@ -8,5 +8,5 @@ Wanneer externe bediening van Android is ingeschakeld, gebruikt ClantoDesk Acces
 
 Verbindingen gebruiken de Clanto-infrastructuur voor rendezvous, relay en API die in de officiële build is geconfigureerd. Beschikbare sessiefuncties zijn onder meer externe bediening, bestandsoverdracht, klembordsynchronisatie, audio, chat, terminal en poortdoorschakeling wanneer beide apparaten dit ondersteunen en hun beheerders dit toestaan.
 
-Broncode: https://github.com/clanto/clantodesk-client
+Broncode: https://github.com/clantodesk/clantodesk-client
 Privacy en documentatie: https://supporto.clanto.it/documentazione/

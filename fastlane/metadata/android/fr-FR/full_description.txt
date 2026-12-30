@@ -8,5 +8,5 @@ Lorsque le contrôle à distance Android est activé, ClantoDesk utilise Accessi
 
 Les connexions utilisent l’infrastructure de rendez-vous, de relais et d’API Clanto configurée dans la version officielle. Les fonctions disponibles comprennent le contrôle à distance, le transfert de fichiers, la synchronisation du presse-papiers, l’audio, le chat, le terminal et la redirection de ports lorsque les deux appareils les prennent en charge et que leurs administrateurs les autorisent.
 
-Code source : https://github.com/clanto/clantodesk-client
+Code source : https://github.com/clantodesk/clantodesk-client
 Confidentialité et documentation : https://supporto.clanto.it/documentazione/

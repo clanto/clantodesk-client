@@ -8,5 +8,5 @@ Le connessioni utilizzano l'infrastruttura rendezvous, relay e API Clanto config
 
 ClantoDesk deve essere usato esclusivamente su dispositivi propri o con l'autorizzazione del relativo proprietario.
 
-Codice sorgente: https://github.com/clanto/clantodesk-client
+Codice sorgente: https://github.com/clantodesk/clantodesk-client
 Privacy e documentazione: https://supporto.clanto.it/documentazione/
