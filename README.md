@@ -184,6 +184,7 @@ chiesto ogni volta. Richieste, consensi, rifiuti e chiusure finiscono
 nell'audit dell'host.
 
 - [Informativa privacy ClantoDesk](https://supporto.clanto.it/documentazione/privacy-clantodesk/)
+- [Download e guida all'uso](https://supporto.clanto.it/clantodesk/) (sorgenti in [`clantodesk/guide`](https://github.com/clantodesk/guide))
 - [Documentazione e supporto](https://supporto.clanto.it/documentazione/)
 
 ## Architettura
