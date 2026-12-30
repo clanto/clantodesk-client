@@ -18,6 +18,7 @@ pub fn refresh_after_install() {
     if !crate::platform::is_cur_exe_the_installed() {
         return;
     }
+    // nosemgrep: rust.lang.security.current-exe.current-exe -- solo per rileggere l'icona
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
