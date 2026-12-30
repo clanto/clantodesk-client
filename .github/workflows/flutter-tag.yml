@@ -11,6 +11,9 @@ on:
 
 jobs:
   run-flutter-tag-build:
+    # flutter-build.yml pubblica la release: il token predefinito è in sola lettura.
+    permissions:
+      contents: write
     uses: ./.github/workflows/flutter-build.yml
     secrets: inherit
     with:
