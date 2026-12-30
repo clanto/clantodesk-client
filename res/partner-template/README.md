@@ -1,6 +1,7 @@
 # Repo partner ClantoDesk (livello 1)
 
-Modello del repo `github.com/clantodesk/<partner>`: contiene solo i dati del brand.
+Modello del repo `github.com/clantodesk/<partner>`: contiene i dati del brand e, in `sito/`,
+la pagina di download e guida già configurata (modello in `clantodesk/guide`, cartella `partner/`).
 La build la fa il workflow «Partner build» del repo `clantodesk/clantodesk-client`
 (CLANTO.md, «Build per i partner»), che firma con i certificati Clanto e
 pubblica qui la release.
