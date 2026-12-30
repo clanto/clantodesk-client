@@ -15,6 +15,8 @@ $PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=it.clanto.clant
 $APP_STORE_URL  = "https://apps.apple.com/app/clantodesk/id6740578631";
 
 // GitHub Base URL
+// Resta il vecchio owner, che GitHub reindirizza: i client fino alla 1.5.0 e le
+// nightly 1.5.5 accettano aggiornamenti solo da questo indirizzo.
 $REPO_URL = "https://github.com/clanto/clantodesk-client";
 $RELEASE_URL = "{$REPO_URL}/releases/tag/{$LATEST_TAG}";
 $DOWNLOAD_BASE = "{$REPO_URL}/releases/download/{$LATEST_TAG}";
@@ -46,10 +48,10 @@ $FILES = [
     'linux_flat_arm' => "clantodesk-{$LATEST_TAG}-aarch64.flatpak",
     
     // Linux RPM (Fedora/openSUSE)
-    'linux_rpm_x64'  => "clantodesk-{$LATEST_TAG}-0.x86_64.rpm",
-    'linux_rpm_arm'  => "clantodesk-{$LATEST_TAG}-0.aarch64.rpm",
-    'linux_rpm_suse_x64' => "clantodesk-{$LATEST_TAG}-0.x86_64-suse.rpm",
-    'linux_rpm_suse_arm' => "clantodesk-{$LATEST_TAG}-0.aarch64-suse.rpm",
+    'linux_rpm_x64'  => "clantodesk-{$LATEST_TAG}-x86_64.rpm",
+    'linux_rpm_arm'  => "clantodesk-{$LATEST_TAG}-aarch64.rpm",
+    'linux_rpm_suse_x64' => "clantodesk-{$LATEST_TAG}-x86_64-suse.rpm",
+    'linux_rpm_suse_arm' => "clantodesk-{$LATEST_TAG}-aarch64-suse.rpm",
     
     // Android APK - variante client (CONN_TYPE=outgoing), it.clanto.clantodesk
     'android_univ'   => "clantodesk-{$LATEST_TAG}-universal.apk",
