@@ -905,8 +905,10 @@ scheda "Forwarding" nelle impostazioni di sicurezza).
   si risolve solo se una regola ammessa potrebbe corrispondere (nome uguale, rete o `*` sulla porta),
   così un peer non fa interrogare il DNS per nomi qualsiasi.
 - **Catalogo** (`catalog.rs`): `https://clanto.it/api/clantodesk-forward-catalog.json`, JSON
-  semplice `{"version": 1, "services": [...]}` senza firma (esempio in
-  `api/forward-catalog.example.json`). Aiuta a scegliere e non autorizza: le impostazioni mostrano
+  semplice `{"version": 1, "services": [...]}` senza firma. Il file è
+  `api/clantodesk-forward-catalog.json` e si carica con lo stesso nome su `clanto.it/api/`. Due
+  servizi non possono avere la stessa destinazione nella stessa direzione: il menu in sessione li
+  distingue da quella. Aiuta a scegliere e non autorizza: le impostazioni mostrano
   una casella per servizio e spuntarlo salva `id=destinazione` nell'opzione della sua direzione.
   L'host autorizza solo su quelle voci, senza scaricare nulla, quindi un elenco pubblicato
   modificato non allarga ciò che è già attivo. Le due opzioni si impostano anche da GPO

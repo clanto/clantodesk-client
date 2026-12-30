@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "services": [
+    {
+      "id": "rdp",
+      "name": "Desktop remoto (RDP)",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "localhost:3389",
+      "description": "Desktop remoto di Windows sul PC assistito"
+    },
+    {
+      "id": "ssh",
+      "name": "SSH",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "localhost:22",
+      "description": "Terminale SSH sul PC assistito"
+    },
+    {
+      "id": "web-https",
+      "name": "Sito o gestionale web (HTTPS)",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "localhost:443",
+      "description": "Pagine web sicure pubblicate dal PC assistito"
+    },
+    {
+      "id": "web-http",
+      "name": "Sito o gestionale web (HTTP)",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "localhost:80",
+      "description": "Pagine web pubblicate dal PC assistito"
+    },
+    {
+      "id": "web-8080",
+      "name": "Gestionale web sulla porta 8080",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "localhost:8080",
+      "description": "Programmi che si usano dal browser sulla porta 8080 del PC assistito"
+    },
+    {
+      "id": "sql-server",
+      "name": "Database SQL Server",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "localhost:1433",
+      "description": "Database Microsoft SQL Server sul PC assistito"
+    },
+    {
+      "id": "mysql",
+      "name": "Database MySQL o MariaDB",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "localhost:3306",
+      "description": "Database MySQL o MariaDB sul PC assistito"
+    },
+    {
+      "id": "postgresql",
+      "name": "Database PostgreSQL",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "localhost:5432",
+      "description": "Database PostgreSQL sul PC assistito"
+    },
+    {
+      "id": "lan-web-https",
+      "name": "Pannelli web in rete 192.168 (HTTPS)",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "192.168.0.0/16:443",
+      "description": "Firewall, NAS, switch e stampanti della rete del PC assistito: apre la porta 443 di tutti i dispositivi 192.168.x.x"
+    },
+    {
+      "id": "lan-web-http",
+      "name": "Pannelli web in rete 192.168 (HTTP)",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "192.168.0.0/16:80",
+      "description": "Dispositivi senza HTTPS, come stampanti e access point: apre la porta 80 di tutti i dispositivi 192.168.x.x"
+    },
+    {
+      "id": "lan10-web-https",
+      "name": "Pannelli web in rete 10 (HTTPS)",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "10.0.0.0/8:443",
+      "description": "Come sopra, per le reti con indirizzi 10.x.x.x, frequenti nelle scuole"
+    },
+    {
+      "id": "lan-nas",
+      "name": "NAS Synology in rete 192.168",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "192.168.0.0/16:5001",
+      "description": "Pannello HTTPS dei NAS Synology della rete del PC assistito"
+    },
+    {
+      "id": "lan-stampa",
+      "name": "Stampanti in rete 192.168",
+      "kind": "tcp",
+      "direction": "to_host",
+      "target": "192.168.0.0/16:9100",
+      "description": "Stampa diretta dal PC del tecnico sulle stampanti della rete del PC assistito"
+    },
+    {
+      "id": "tecnico-web",
+      "name": "Server web del tecnico",
+      "kind": "tcp",
+      "direction": "to_controller",
+      "target": "localhost:8080",
+      "description": "Il PC assistito apre pagine o scarica file pubblicati dal PC del tecnico sulla porta 8080"
+    }
+  ]
+}

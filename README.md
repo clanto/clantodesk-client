@@ -398,8 +398,8 @@ riga per voce. Evitare `*` o reti intere: equivalgono a dare al tecnico accesso
 a tutta la rete.
 
 L'elenco servizi Clanto è un JSON pubblicato su
-`https://clanto.it/api/clantodesk-forward-catalog.json` (esempio in
-`api/forward-catalog.example.json`): serve a scegliere, non attiva nulla. Nelle
+`https://clanto.it/api/clantodesk-forward-catalog.json` (file
+`api/clantodesk-forward-catalog.json`): serve a scegliere, non attiva nulla. Nelle
 impostazioni ogni servizio ha la sua casella; spuntandolo si salva anche la sua
 destinazione, così una modifica dell'elenco pubblicato non cambia ciò che è già
 attivo. Le stesse voci (`id=destinazione;...`) si impostano sempre anche da GPO
@@ -714,8 +714,8 @@ segreto di firma configurato sul server. Senza questi requisiti i login protetti
 vengono rifiutati.
 
 L'elenco servizi del forwarding va pubblicato come
-`https://clanto.it/api/clantodesk-forward-catalog.json` (formato in
-`api/forward-catalog.example.json`). Se non è raggiungibile restano attivi i
+`https://clanto.it/api/clantodesk-forward-catalog.json` (file
+`api/clantodesk-forward-catalog.json`). Se non è raggiungibile restano attivi i
 servizi già spuntati; manca solo l'elenco da cui sceglierne di nuovi.
 
 ## Contributi e aggiornamenti upstream

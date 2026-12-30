@@ -164,6 +164,20 @@ mod tests {
         {"id":"a;b=c","name":"x","direction":"to_host","target":"localhost:22"}]}"#;
 
     #[test]
+    fn published_catalog_has_only_valid_and_distinct_services() {
+        let body = include_str!("../../../api/clantodesk-forward-catalog.json");
+        let raw: serde_json::Value = serde_json::from_str(body).unwrap();
+        let services = parse(body).unwrap();
+        assert_eq!(services.len(), raw["services"].as_array().unwrap().len());
+        for (i, a) in services.iter().enumerate() {
+            for b in &services[i + 1..] {
+                assert_ne!(a.id, b.id);
+                assert!(a.direction != b.direction || a.target != b.target, "{}", b.id);
+            }
+        }
+    }
+
+    #[test]
     fn parses_and_filters_services() {
         let services = parse(CATALOG).unwrap();
         assert_eq!(services.len(), 1);
